@@ -531,8 +531,18 @@ export default function AcademicCalendar() {
     const durationCount = Math.max(1, eventForm.duration || 1);
     const newEventsList: CalendarEvent[] = [];
 
+    let skippedWeekOffs = 0;
     for (let i = 0; i < durationCount; i++) {
       const cur = new Date(startY, startM - 1, startD + i);
+      // A range of working-day entries (e.g. exams) runs only on days classes happen: no Sundays, and no
+      // Saturdays when the calendar has them off. Holidays/vacations still cover every day of the range.
+      if (durationCount > 1 && eventForm.isWorkingDay) {
+        const weekday = cur.getDay();
+        if (weekday === 0 || (weekday === 6 && !isSaturdayWorking)) {
+          skippedWeekOffs++;
+          continue;
+        }
+      }
       newEventsList.push({
         date: cur.getDate(),
         month: cur.getMonth(),
@@ -553,13 +563,13 @@ export default function AcademicCalendar() {
       });
       toast({
         title: "Entry Updated",
-        description: `"${eventForm.title}" updated${durationCount > 1 ? ` for ${durationCount} days` : ""}. Click Persist Changes to save.`,
+        description: `"${eventForm.title}" updated${durationCount > 1 ? ` for ${newEventsList.length} days` : ""}${skippedWeekOffs ? ` (skipped ${skippedWeekOffs} weekly off day${skippedWeekOffs > 1 ? "s" : ""})` : ""}. Click Persist Changes to save.`,
       });
     } else {
       setEvents((prev) => [...prev, ...newEventsList]);
       toast({
         title: "Entry Added",
-        description: `"${eventForm.title}" added${durationCount > 1 ? ` for ${durationCount} days (${eventForm.dateStr} to ${eventForm.endDateStr})` : ""} under category "${getCategory(eventForm.category).label}".`,
+        description: `"${eventForm.title}" added${durationCount > 1 ? ` for ${newEventsList.length} days (${eventForm.dateStr} to ${eventForm.endDateStr})` : ""}${skippedWeekOffs ? `, skipping ${skippedWeekOffs} weekly off day${skippedWeekOffs > 1 ? "s" : ""}` : ""} under category "${getCategory(eventForm.category).label}".`,
       });
     }
 

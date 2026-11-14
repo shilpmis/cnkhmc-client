@@ -135,121 +135,85 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
   }, [configuredBatches, editBatchName])
 
   // Validation state
-  const [syllabusHours, setSyllabusHours] = useState<{
-    working_days: Record<string, number>
-    required: { subject_id: number; subject_name: string; total_hours: number }[]
-  } | null>(null)
-  const [syllabusStatus, setSyllabusStatus] = useState<"loading" | "ready" | "error">("loading")
   const [isValidationDialogOpen, setIsValidationDialogOpen] = useState(false)
   const [validationType, setValidationType] = useState<"under" | "over" | null>(null)
 
-  const loadSyllabusHours = () => {
-    if (!currentAcademicSession || !divisionId) return
-    setSyllabusStatus("loading")
-    ApiService.get(`timetable/syllabus-hours/${divisionId}`, {
-      params: { academic_session_id: currentAcademicSession.id },
-      timeout: 30000,
+  type HourSummaryRow = {
+    id: number
+    name: string
+    required: number
+    allocated: number
+    status: "ok" | "under" | "over"
+    isNonLecture: boolean
+  }
+  const [subjectHourCheck, setSubjectHourCheck] = useState<{ under: HourSummaryRow[]; over: HourSummaryRow[]; summary: HourSummaryRow[] }>({
+    under: [],
+    over: [],
+    summary: [],
+  })
+
+  /** The timetable on screen as the server expects it (periods per weekday config). */
+  const buildCheckDays = (state: Record<string, PeriodState[]>) => {
+    const days: { class_day_config_id: number; periods: any[] }[] = []
+    for (const [dayValue, periods] of Object.entries(state)) {
+      if (periods.length === 0) continue
+      const dayConfig = timetableConfig.class_day_config?.find((c) => c.day === dayValue)
+      const classDayConfigId = dayConfig ? Number(dayConfig.id) : Number(periods.find((p) => p.class_day_config_id)?.class_day_config_id)
+      if (!classDayConfigId || isNaN(classDayConfigId)) continue
+      days.push({
+        class_day_config_id: classDayConfigId,
+        periods: periods.map((p) => ({
+          start_time: p.start_time,
+          end_time: p.end_time,
+          is_break: !!p.is_break,
+          is_pt: !!p.is_pt,
+          is_free_period: !!p.is_free_period,
+          is_library: !!p.is_library,
+          is_seminar: !!p.is_seminar,
+          subjects_division_masters_id: p.subjects_division_masters_id ? Number(p.subjects_division_masters_id) : null,
+          batch_name: p.batch_name || null,
+        })),
+      })
+    }
+    return days
+  }
+
+  /**
+   * Hours the timetable gives each subject against the syllabus, worked out by the server: every saved
+   * timetable version counts for the working days of the calendar inside its own dates, and the version
+   * being edited counts with the timetable on screen. Version history therefore adds up instead of one
+   * week being multiplied across the whole session.
+   */
+  const fetchHoursCheck = async (state: Record<string, PeriodState[]>) => {
+    if (!currentAcademicSession || !divisionId) return null
+    const res = await ApiService.post(
+      "timetable/hours-check",
+      { division_id: Number(divisionId), academic_session_id: currentAcademicSession.id, days: buildCheckDays(state) },
+      { timeout: 30000 },
+    )
+    const summary: HourSummaryRow[] = (res.data?.summary || []).map((r: any) => {
+      const subject = subjectsData?.find((s) => s.subject_id === r.subject_id)
+      return {
+        id: r.subject_id,
+        name: r.name || subject?.subject?.name || t("unknown_subject"),
+        required: Number(r.required),
+        allocated: Number(r.allocated),
+        status: r.status,
+        isNonLecture: r.is_non_lecture ?? !!subject?.is_non_lecture,
+      }
     })
-      .then((res: any) => {
-        setSyllabusHours(res.data)
-        setSyllabusStatus("ready")
-      })
-      .catch((err: any) => {
-        console.error("Error fetching syllabus hours:", err)
-        setSyllabusStatus("error")
-      })
+    return { under: summary.filter((r) => r.status === "under"), over: summary.filter((r) => r.status === "over"), summary }
   }
 
   useEffect(() => {
-    loadSyllabusHours()
-  }, [currentAcademicSession, divisionId])
-
-  // Teaching days per weekday after holidays, from the server so it matches what is enforced on save
-  const workingDaysCount = useMemo(
-    () => ({ mon: 0, tue: 0, wed: 0, thu: 0, fri: 0, sat: 0, ...(syllabusHours?.working_days || {}) }),
-    [syllabusHours]
-  )
-
-  const calculateDuration = (startTime: string, endTime: string) => {
-    const [startHour, startMinute] = startTime.split(":").map(Number)
-    const [endHour, endMinute] = endTime.split(":").map(Number)
-    const startMinutes = startHour * 60 + startMinute
-    const endMinutes = endHour * 60 + endMinute
-    return endMinutes - startMinutes
-  }
-
-  const subjectHourCheck = useMemo(() => {
-    if (!subjectsData || Object.keys(periodsState).length === 0) return { under: [], over: [], summary: [] as any[] }
-    
-    const weeklyMinutes: Record<number, number> = {}
-    
-    subjectsData.forEach(s => {
-      const sdmId = s.id;
-      const processedSlots = new Set<string>();
-      let lectureMinutes = 0;
-      const batchMinutes: Record<string, number> = {};
-      
-      Object.entries(periodsState).forEach(([dayValue, periods]) => {
-        const dayWorkingCount = workingDaysCount[dayValue as keyof typeof workingDaysCount] || 0;
-        
-        periods.forEach(p => {
-          if (!p.is_break && !p.is_pt && !p.is_free_period && !p.is_library && !p.is_seminar && p.subjects_division_masters_id === sdmId) {
-            const slotKey = `${dayValue}-${p.start_time}-${p.end_time}-${p.batch_name || 'lecture'}`;
-            
-            if (!processedSlots.has(slotKey)) {
-              processedSlots.add(slotKey);
-              const duration = calculateDuration(p.start_time, p.end_time);
-              const totalMins = duration * dayWorkingCount;
-              
-              if (p.batch_name) {
-                batchMinutes[p.batch_name] = (batchMinutes[p.batch_name] || 0) + totalMins;
-              } else {
-                lectureMinutes += totalMins;
-              }
-            }
-          }
-        })
-      })
-      
-      let maxBatchMinutes = 0;
-      Object.values(batchMinutes).forEach(mins => {
-        if (mins > maxBatchMinutes) maxBatchMinutes = mins;
-      });
-      
-      weeklyMinutes[sdmId] = lectureMinutes + maxBatchMinutes;
-    })
-    
-    const under: any[] = []
-    const over: any[] = []
-    const summary: { id: number; name: string; required: number; allocated: number; status: "ok" | "under" | "over"; isNonLecture: boolean }[] = []
-    
-    subjectsData.forEach(s => {
-      const requiredItem = syllabusHours?.required.find(r => r.subject_id === s.subject_id)
-      const requiredHours = requiredItem ? requiredItem.total_hours || 0 : 0
-      
-      if (requiredHours > 0) {
-        const totalMinutes = weeklyMinutes[s.id] || 0
-        const allocatedHours = totalMinutes / 60
-        const status = allocatedHours < requiredHours - 0.1 ? "under" : allocatedHours > requiredHours + 0.1 ? "over" : "ok"
-        summary.push({
-          id: s.subject_id,
-          name: s.subject?.name || t("unknown_subject"),
-          required: requiredHours,
-          allocated: allocatedHours,
-          status,
-          isNonLecture: !!s.is_non_lecture,
-        })
-        
-        if (allocatedHours < requiredHours - 0.1) {
-          under.push({ id: s.subject_id, name: s.subject?.name || t("unknown_subject"), required: requiredHours, allocated: allocatedHours })
-        } else if (allocatedHours > requiredHours + 0.1) {
-          over.push({ id: s.subject_id, name: s.subject?.name || t("unknown_subject"), required: requiredHours, allocated: allocatedHours })
-        }
-      }
-    })
-    
-    return { under, over, summary }
-  }, [periodsState, subjectsData, workingDaysCount, syllabusHours, t])
+    if (Object.keys(periodsState).length === 0) return
+    const handle = setTimeout(() => {
+      fetchHoursCheck(periodsState)
+        .then((check) => check && setSubjectHourCheck(check))
+        .catch((err) => console.error("Error checking syllabus hours:", err))
+    }, 500)
+    return () => clearTimeout(handle)
+  }, [periodsState, subjectsData, currentAcademicSession?.id, divisionId])
 
   // Initialize data
   useEffect(() => {
@@ -867,25 +831,29 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
   };
 
   const handleSaveAll = async () => {
-    // Without the syllabus hours and holidays the check cannot run, so do not let it pass silently
-    if (syllabusStatus !== "ready") {
+    // Check the timetable on screen against the syllabus hours before saving (fresh, not the debounced copy)
+    let check = subjectHourCheck
+    try {
+      const fresh = await fetchHoursCheck(periodsState)
+      if (fresh) {
+        check = fresh
+        setSubjectHourCheck(fresh)
+      }
+    } catch (err) {
+      console.error("Error checking syllabus hours:", err)
       toast({
         variant: "destructive",
         title: t("error"),
-        description:
-          syllabusStatus === "loading"
-            ? "Syllabus hours are still loading. Please try again in a moment."
-            : "Could not load the syllabus hours, so the timetable cannot be checked. Retrying now.",
+        description: "Could not check the syllabus hours, so the timetable was not saved. Please try again.",
       })
-      if (syllabusStatus === "error") loadSyllabusHours()
       return
     }
-    if (subjectHourCheck.under.length > 0) {
+    if (check.under.length > 0) {
       setValidationType("under")
       setIsValidationDialogOpen(true)
       return
     }
-    if (subjectHourCheck.over.length > 0) {
+    if (check.over.length > 0) {
       setValidationType("over")
       setIsValidationDialogOpen(true)
       return
@@ -1263,6 +1231,7 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
                         <span className="truncate pr-2 font-medium">{r.name}</span>
                         <span className="whitespace-nowrap">
                           {r.allocated.toFixed(1)}h / {r.required.toFixed(1)}h
+                          {r.required === 0 ? " (plan has no hours set)" : ""}
                           {r.status === "under" ? ` (short ${(r.required - r.allocated).toFixed(1)}h)` : r.status === "over" ? ` (+${(r.allocated - r.required).toFixed(1)}h)` : ""}
                         </span>
                       </div>
@@ -1749,22 +1718,22 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
             <AlertDialogDescription>
               {validationType === "under" ? (
                 <div className="space-y-2">
-                  <p className="text-red-600 font-medium">The following subjects have fewer allocated hours than required in the Lesson Plan. You cannot proceed with saving.</p>
+                  <p className="text-red-600 font-medium">Counting every timetable version of the session (working days of the academic calendar inside each version's dates), these subjects have fewer allocated hours than the Lesson Plan requires. You cannot proceed with saving.</p>
                   <ul className="list-disc pl-5">
                     {subjectHourCheck.under.map((sub: any, i: number) => (
                       <li key={i}>
-                        {sub.name}: {sub.allocated.toFixed(1)}h allocated / {sub.required.toFixed(1)}h required
+                        {sub.name}: {sub.allocated.toFixed(1)}h allocated / {sub.required.toFixed(1)}h required{sub.required === 0 ? " (its plan has no hours set)" : ""}
                       </li>
                     ))}
                   </ul>
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <p className="text-amber-600 font-medium">The following subjects have more allocated hours than required in the Lesson Plan.</p>
+                  <p className="text-amber-600 font-medium">Counting every timetable version of the session (working days of the academic calendar inside each version's dates), these subjects have more allocated hours than the Lesson Plan requires.</p>
                   <ul className="list-disc pl-5">
                     {subjectHourCheck.over.map((sub: any, i: number) => (
                       <li key={i}>
-                        {sub.name}: {sub.allocated.toFixed(1)}h allocated / {sub.required.toFixed(1)}h required
+                        {sub.name}: {sub.allocated.toFixed(1)}h allocated / {sub.required.toFixed(1)}h required{sub.required === 0 ? " (its plan has no hours set)" : ""}
                       </li>
                     ))}
                   </ul>

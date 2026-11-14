@@ -140,6 +140,26 @@ export default function TeacherDashboard() {
     return activeDateObj.getTime() > today.getTime()
   }
 
+  // Calendar closures (holidays, vacations) come from the server. An entry for "All" closes everybody; one for
+  // a year level (e.g. "1st Year") closes only classes of that level.
+  const yearLevelOf = (className?: string | null) => {
+    const s = String(className || "").toLowerCase()
+    if (s.includes("1st") || s.includes("first")) return "1st Year"
+    if (s.includes("2nd") || s.includes("second")) return "2nd Year"
+    if (s.includes("3rd") || s.includes("third")) return "3rd Year"
+    if (s.includes("4th") || s.includes("fourth")) return "4th Year"
+    return null
+  }
+  const closureOn = (date: Date, className?: string | null) => {
+    const key = format(date, "yyyy-MM-dd")
+    const level = yearLevelOf(className)
+    return (availability?.closures || []).find(
+      (c: { date: string; level: string }) => c.date === key && (c.level === "All" || (level !== null && c.level === level)),
+    )
+  }
+  const activeClosure = closureOn(getActiveDateObj())
+  const todayClosure = closureOn(new Date())
+
   useEffect(() => {
     if (currentAcademicSession) {
       fetchTimetable()
@@ -301,16 +321,20 @@ export default function TeacherDashboard() {
         </CardHeader>
         <CardContent className="p-6">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {activeDay === format(new Date(), 'eee').toLowerCase().substring(0, 3) && availability?.todayIsHoliday ? (
+            {activeClosure ? (
               <div className="col-span-full py-12 text-center">
                 <div className="mx-auto w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center mb-4">
                   <Calendar className="h-8 w-8 text-blue-400" />
                 </div>
-                <h3 className="text-lg font-medium text-blue-900">{t("Holiday / Exam - No Classes")}</h3>
-                <p className="text-blue-600">{t("Enjoy your day off! The academic calendar marks today as a non-working day.")}</p>
+                <h3 className="text-lg font-medium text-blue-900">
+                  {t("Holiday / Exam - No Classes")} ({activeClosure.title})
+                </h3>
+                <p className="text-blue-600">{t("Enjoy your day off! The academic calendar marks this day as a non-working day.")}</p>
               </div>
             ) : getDayPeriods(activeDay).length > 0 ? (
-              getDayPeriods(activeDay).map((period) => (
+              getDayPeriods(activeDay).map((period) => {
+                const periodClosure = closureOn(getActiveDateObj(), period.period_config_class_day?.class?.class)
+                return (
                 <Card key={period.id} className="relative group hover:shadow-lg transition-all duration-300 border-l-4 border-l-blue-500">
                   <CardHeader className="pb-2">
                     <div className="flex items-center justify-between">
@@ -335,17 +359,18 @@ export default function TeacherDashboard() {
                       <MapPin className="h-3.5 w-3.5 mr-1" />
                       {period.lab?.name || t("regular_classroom")}
                     </div>
-                    <Button 
-                      className={`w-full text-white shadow-sm ${isFutureActiveDate() ? 'bg-gray-400 hover:bg-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'}`}
+                    <Button
+                      className={`w-full text-white shadow-sm ${isFutureActiveDate() || periodClosure ? 'bg-gray-400 hover:bg-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'}`}
                       onClick={() => handleOpenLogDialog(period)}
-                      disabled={isFutureActiveDate()}
+                      disabled={isFutureActiveDate() || Boolean(periodClosure)}
                     >
                       <ClipboardList className="h-4 w-4 mr-2" />
-                      {isFutureActiveDate() ? t("Future Date") : t("log_activity")}
+                      {periodClosure ? `${periodClosure.title} - no logging` : isFutureActiveDate() ? t("Future Date") : t("log_activity")}
                     </Button>
                   </CardContent>
                 </Card>
-              ))
+                )
+              })
             ) : (
               <div className="col-span-full py-12 text-center">
                 <div className="mx-auto w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-4">
@@ -472,13 +497,16 @@ export default function TeacherDashboard() {
                         <Button
                           size="sm"
                           className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs text-xs h-9"
+                          disabled={Boolean(closureOn(new Date(), assign.template?.class?.class))}
                           onClick={() => {
                             setSelectedNonLectureAssignment(assign)
                             setIsNonLectureDialogOpen(true)
                           }}
                         >
                           <ClipboardList className="h-3.5 w-3.5 mr-1" />
-                          Log Work
+                          {closureOn(new Date(), assign.template?.class?.class)
+                            ? `${closureOn(new Date(), assign.template?.class?.class)?.title} - no logging`
+                            : "Log Work"}
                         </Button>
                       </div>
                     </CardContent>
@@ -572,6 +600,7 @@ export default function TeacherDashboard() {
             </Button>
             <Button
               className="bg-indigo-600 hover:bg-indigo-700 text-white"
+              disabled={Boolean(todayClosure)}
               onClick={() => {
                 const target = viewingAssignmentLogs
                 setViewingAssignmentLogs(null)

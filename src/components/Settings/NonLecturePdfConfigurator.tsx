@@ -197,7 +197,7 @@ export default function NonLecturePdfConfigurator({
         id: 0,
         title: "Sample Clinical Posting / Demonstration",
         code: "CP-BHMS-3",
-        activity_type: "Clinical Posting",
+        activity_type: "Clinical",
         total_hours: 20,
         description: "Official clinical training syllabus unit covering bedside diagnostic examinations.",
         is_active: true,

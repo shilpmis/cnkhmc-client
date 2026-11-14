@@ -81,24 +81,32 @@ const ACTIVITY_TYPES = [
   "Clinical",
   "Demonstration",
   "Seminar",
-  "PBL, CBL, Assignment,GD",
+  "PBL",
+  "CBL",
+  "Skill lab",
+  "Self Directed Learning",
+  "Court Procedure",
   "Symposium",
   "Practical",
+  "Group discussion",
   "Field Visit",
-  "Homoeo Case taking",
-  "Homoeo Management",
+  "Assignment",
+  "Rubric hunting",
+  "Roll Play",
   "Tutorial",
   "OSCE",
   "Mini-CEX/Dops",
-  "Clinical Posting",
-  "Self Directed Learning",
+  "Radiology workshop",
   "Integrated Teaching",
-  "Tutorials, Assignments, Project",
+  "Project",
   "Hematology",
   "Biochemistry",
   "Clinical Physiology",
   "OPD(Applied Physiology)",
 ]
+
+/** Type a new plan starts with, and the fallback for a record that has none. */
+const DEFAULT_ACTIVITY_TYPE = ACTIVITY_TYPES[0]
 
 const BADGE_PALETTE = [
   "bg-blue-50 text-blue-700 border-blue-200",
@@ -201,7 +209,7 @@ export default function NonLectureTemplateSettings() {
   }>({
     title: "",
     code: "",
-    activityType: "Clinical Posting",
+    activityType: DEFAULT_ACTIVITY_TYPE,
     totalHours: 10,
     description: "",
     departmentId: "",
@@ -221,7 +229,7 @@ export default function NonLectureTemplateSettings() {
   }>({
     title: "",
     hours: 2,
-    activityType: "Clinical Posting",
+    activityType: DEFAULT_ACTIVITY_TYPE,
     learningObjectives: "",
     remarks: "",
   })
@@ -788,7 +796,7 @@ export default function NonLectureTemplateSettings() {
       setFormData({
         title: tmpl.title,
         code: tmpl.code || "",
-        activityType: tmpl.activity_type || "Clinical Posting",
+        activityType: tmpl.activity_type || DEFAULT_ACTIVITY_TYPE,
         totalHours: Number(tmpl.total_hours || 0),
         description: tmpl.description || "",
         departmentId: tmpl.department_id ? String(tmpl.department_id) : "",
@@ -811,7 +819,7 @@ export default function NonLectureTemplateSettings() {
       setFormData({
         title: "",
         code: "",
-        activityType: "Clinical Posting",
+        activityType: DEFAULT_ACTIVITY_TYPE,
         totalHours: 10,
         description: "",
         departmentId: "",
@@ -822,7 +830,7 @@ export default function NonLectureTemplateSettings() {
             topic_order: 1,
             title: "Unit 1: Introduction & Case Taking Orientation",
             hours: 2,
-            activity_type: "Clinical Posting",
+            activity_type: DEFAULT_ACTIVITY_TYPE,
             learning_objectives: "Orientation to clinical case taking format and bedside ethics.",
             remarks: "",
           },
@@ -830,7 +838,7 @@ export default function NonLectureTemplateSettings() {
             topic_order: 2,
             title: "Unit 2: Systemic Examination & Physical Diagnostics",
             hours: 2,
-            activity_type: "Clinical Posting",
+            activity_type: DEFAULT_ACTIVITY_TYPE,
             learning_objectives: "Hands-on examination of general physical signs.",
             remarks: "",
           },
@@ -963,7 +971,7 @@ export default function NonLectureTemplateSettings() {
       setQuickTopicData({
         title: "",
         hours: 2,
-        activityType: activeConfigTemplate.activity_type || "Clinical Posting",
+        activityType: activeConfigTemplate.activity_type || DEFAULT_ACTIVITY_TYPE,
         learningObjectives: "",
         remarks: "",
       })

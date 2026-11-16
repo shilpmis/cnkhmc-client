@@ -405,7 +405,7 @@ export default function SubjectSettings() {
                             <SelectItem value="2nd Year">{t("2nd_year")}</SelectItem>
                             <SelectItem value="3rd Year">{t("3rd_year")}</SelectItem>
                             <SelectItem value="4th Year">{t("4th_year")}</SelectItem>
-                            <SelectItem value="5th Year">{t("5th_year")}</SelectItem>
+                            {/* <SelectItem value="5th Year">{t("5th_year")}</SelectItem> */}
                           </SelectContent>
                         </Select>
                         <FormDescription>{t("assign_this_subject_to_a_specific_year")}</FormDescription>
@@ -527,7 +527,7 @@ export default function SubjectSettings() {
                     <SelectItem value="2nd Year">{t("2nd_year")}</SelectItem>
                     <SelectItem value="3rd Year">{t("3rd_year")}</SelectItem>
                     <SelectItem value="4th Year">{t("4th_year")}</SelectItem>
-                    <SelectItem value="5th Year">{t("5th_year")}</SelectItem>
+                    {/* <SelectItem value="5th Year">{t("5th_year")}</SelectItem> */}
                   </SelectContent>
                 </Select>
               </div>

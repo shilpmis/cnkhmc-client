@@ -18,6 +18,7 @@ import {
 } from "@/redux/slices/academicCalendarSlice";
 import {
   Calendar as CalendarIcon,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Plus,
@@ -44,6 +45,22 @@ import {
   useUpdateAcademicCalendarSettingsMutation,
 } from "@/services/AcademicCalendarService";
 import { selectActiveAccademicSessionsForSchool, selectAuthState } from "@/redux/slices/authSlice";
+import {
+  PageAcademicSessionProvider,
+  PageAcademicSessionSelect,
+  useAcademicSession,
+  usePageAcademicSession,
+} from "@/contexts/PageAcademicSessionContext";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { UserRole } from "@/types/user";
 import {
   Select,
@@ -167,13 +184,56 @@ const normalizeYear = (raw: unknown): AcademicYearLevel => {
 
 const CATEGORIES_STORAGE_KEY = "saral.academicCalendar.customCategories";
 
+// The page keeps its own session (selector in the page header), so another session's calendar can be
+// checked or edited without changing the session for the whole app.
 export default function AcademicCalendar() {
+  return (
+    <PageAcademicSessionProvider storageKey="academic-calendar">
+      <AcademicCalendarContent />
+    </PageAcademicSessionProvider>
+  );
+}
+
+/** Events as the strings stored on the server (one JSON string per event). */
+const serializeEvents = (events: CalendarEvent[]) =>
+  events.map((evt) => {
+    const y = evt.year;
+    const m = String(evt.month + 1).padStart(2, "0");
+    const day = String(evt.date).padStart(2, "0");
+    return JSON.stringify({
+      date: `${y}-${m}-${day}`,
+      title: evt.title,
+      description: evt.description || "",
+      category: evt.category,
+      isWorkingDay: evt.isWorkingDay,
+      applicableYear: evt.applicableYear || "All",
+    });
+  });
+
+const parseSaturdayWorking = (raw: unknown) =>
+  raw === undefined || raw === null ? true : raw === true || raw === 1 || raw === "true" || raw === "1";
+
+function AcademicCalendarContent() {
   const { t } = useTranslation();
   const { toast } = useToast();
   const dispatch = useAppDispatch();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const isSaturdayWorking = useAppSelector(selectIsSaturdayWorking);
-  const currentAcademicSession = useAppSelector(selectActiveAccademicSessionsForSchool);
+  const globalSaturdayWorking = useAppSelector(selectIsSaturdayWorking);
+  // The session this page shows (the header's session unless another is picked on this page)
+  const currentAcademicSession = useAcademicSession();
+  const headerSession = useAppSelector(selectActiveAccademicSessionsForSchool);
+  const pageSession = usePageAcademicSession();
+  // The app-wide calendar (used to block dates elsewhere) belongs to the header's session, so only that
+  // session's dates and Saturday rule are pushed into it; another session is viewed and saved on its own.
+  const viewingHeaderSession = Number(currentAcademicSession?.id) === Number(headerSession?.id);
+  const [pageSaturdayWorking, setPageSaturdayWorking] = useState<boolean>(globalSaturdayWorking);
+  const isSaturdayWorking = viewingHeaderSession ? globalSaturdayWorking : pageSaturdayWorking;
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  // Fingerprint of the calendar as last loaded or saved, to tell when there are unsaved edits
+  const [savedKey, setSavedKey] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0); // bumped by Retry after a failed load
+  // A session the user picked while there were unsaved edits, waiting for their answer
+  const [pendingSessionId, setPendingSessionId] = useState<number | null>(null);
   const [updateSettings, { isLoading: isSaving }] = useUpdateAcademicCalendarSettingsMutation();
   const [getSettings] = useLazyGetAcademicCalendarSettingsQuery();
   const authState = useAppSelector(selectAuthState);
@@ -342,18 +402,31 @@ export default function AcademicCalendar() {
     toast({ title: "Category Deleted", description: "Category removed successfully." });
   };
 
-  // ── Load settings from server on mount ────────────────────────
+  // ── Load the shown session's settings from the server ─────────
   useEffect(() => {
-    if (!currentAcademicSession?.id) return;
-    getSettings({ academic_session_id: currentAcademicSession.id })
+    const sessionId = currentAcademicSession?.id;
+    if (!sessionId) return;
+    let cancelled = false;
+    // Show nothing of the previous session while this one loads, and keep saving off until it has: a
+    // failed load must never leave one session's events on screen to be saved into another.
+    setEvents([]);
+    setSavedKey(null);
+    setLoadState("loading");
+    getSettings({ academic_session_id: sessionId })
       .unwrap()
       .then((data) => {
-        dispatch(
-          hydrateAcademicCalendar({
-            nonWorkingDates: data.non_working_dates,
-            isSaturdayWorking: data.is_saturday_working,
-          })
-        );
+        if (cancelled) return; // the session was switched while this was loading
+        const saturday = parseSaturdayWorking(data.is_saturday_working);
+        if (viewingHeaderSession) {
+          dispatch(
+            hydrateAcademicCalendar({
+              nonWorkingDates: data.non_working_dates,
+              isSaturdayWorking: data.is_saturday_working,
+            })
+          );
+        } else {
+          setPageSaturdayWorking(saturday);
+        }
         // Convert YYYY-MM-DD or JSON strings back into CalendarEvent objects timezone-independently
         const loaded: CalendarEvent[] = (data.non_working_dates || []).map((item) => {
           if (item && typeof item === "string" && item.trim().startsWith("{")) {
@@ -393,31 +466,31 @@ export default function AcademicCalendar() {
           };
         });
         setEvents(loaded);
+        setSavedKey(JSON.stringify([serializeEvents(loaded), saturday]));
+        setLoadState("ready");
       })
       .catch(() => {
-        // No record yet — start with empty calendar
+        // A session with no calendar yet comes back as an empty one, so this is a real failure
+        if (cancelled) return;
+        setLoadState("error");
+        toast({ title: "Could not load the calendar", description: "Use Retry next to the session name.", variant: "destructive" });
       });
-  }, [currentAcademicSession?.id, getSettings, dispatch]);
+    return () => {
+      cancelled = true;
+    };
+  }, [currentAcademicSession?.id, viewingHeaderSession, getSettings, dispatch, reloadKey]);
 
   // ── Derive persisted events list (JSON stringified) ──────────────────────────────────
-  const persistedDates = useMemo(() => {
-    return events.map((evt) => {
-      const y = evt.year;
-      const m = String(evt.month + 1).padStart(2, "0");
-      const day = String(evt.date).padStart(2, "0");
-      return JSON.stringify({
-        date: `${y}-${m}-${day}`,
-        title: evt.title,
-        description: evt.description || "",
-        category: evt.category,
-        isWorkingDay: evt.isWorkingDay,
-        applicableYear: evt.applicableYear || "All",
-      });
-    });
-  }, [events]);
+  const persistedDates = useMemo(() => serializeEvents(events), [events]);
+
+  // Unsaved edits: what is on screen differs from what was last loaded or saved for this session
+  const calendarKey = JSON.stringify([persistedDates, isSaturdayWorking]);
+  const isDirty = loadState === "ready" && savedKey !== null && calendarKey !== savedKey;
 
   // ── Keep Redux slice in sync with actual non-working days (local) ─────────────────────
+  // Only the header session's calendar belongs in the app-wide state; another session's dates stay on this page.
   useEffect(() => {
+    if (!viewingHeaderSession || loadState !== "ready") return;
     const rawNonWorking = events
       .filter((e) => !e.isWorkingDay)
       .map((evt) => {
@@ -427,12 +500,16 @@ export default function AcademicCalendar() {
         return `${y}-${m}-${day}`;
       });
     dispatch(setNonWorkingDates(rawNonWorking));
-  }, [dispatch, events]);
+  }, [dispatch, events, viewingHeaderSession, loadState]);
 
   // ── Explicit save to server ─────────────────────────────────────────────────────────────
   const handleSave = async () => {
     if (!currentAcademicSession?.id) {
       toast({ title: "No active academic session", variant: "destructive" });
+      return;
+    }
+    if (loadState !== "ready") {
+      toast({ title: "Calendar not loaded", description: "Wait for this session's calendar to load before saving.", variant: "destructive" });
       return;
     }
     try {
@@ -443,7 +520,9 @@ export default function AcademicCalendar() {
           is_saturday_working: isSaturdayWorking,
         },
       }).unwrap();
-      toast({ title: "Calendar saved", description: "All events, categories, and calendar settings saved successfully." });
+      setSavedKey(calendarKey);
+      const sessionLabel = (currentAcademicSession as any).session_name ?? currentAcademicSession.id;
+      toast({ title: "Calendar saved", description: `All events, categories, and calendar settings saved for ${sessionLabel}.` });
     } catch {
       toast({ title: "Save failed", description: "Could not save calendar settings.", variant: "destructive" });
     }
@@ -820,111 +899,96 @@ export default function AcademicCalendar() {
 
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto pb-16">
-      {/* ── HEADER BANNER ── */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 pb-5 border-b border-slate-200">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-3xl font-bold text-gray-900">Academic Calendar</h1>
-            <Badge variant="outline" className="text-xs font-bold text-blue-700 bg-blue-50 border-blue-200">
-              Years 1, 2, 3, 4
-            </Badge>
-          </div>
-          <p className="text-gray-600 mt-1">
-            {currentAcademicSession
-              ? `Active Term Session: ${(currentAcademicSession as any).session_name ?? (currentAcademicSession as any).name ?? currentAcademicSession.id}`
-              : "No active academic session"}
+      {/* ── HEADER ── */}
+      <div className="flex flex-col gap-4 pb-5 border-b border-slate-200 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 whitespace-nowrap md:text-3xl">Academic Calendar</h1>
+          <p className="mt-1 text-sm text-gray-500">
+            Holidays, vacations and working days for Years 1–4
+            {loadState === "loading" && <span className="ml-2 text-xs text-slate-400">Loading calendar…</span>}
+            {loadState === "error" && (
+              <span className="ml-2 text-xs font-semibold text-rose-600">
+                Could not load this session.{" "}
+                <button type="button" className="underline" onClick={() => setReloadKey((k) => k + 1)}>
+                  Retry
+                </button>
+              </span>
+            )}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap shrink-0">
+        <div className="flex flex-wrap items-start gap-2">
           <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept=".xlsx,.xls" className="hidden" />
 
-          {/* Single Entry Button */}
-          {!isTeacher && (
-            <Button
-              onClick={() => openNewEntryForm()}
-              className="gap-2 bg-blue-600 hover:bg-blue-700 text-white shadow-sm rounded-lg font-semibold"
-            >
-              <Plus className="h-4 w-4" /> Add Event Entry
-            </Button>
-          )}
+          {/* Session selector: look at (or edit) another session's calendar without changing the header session */}
+          <PageAcademicSessionSelect
+            beforeChange={(next) => {
+              if (!isDirty) return true;
+              setPendingSessionId(next);
+              return false;
+            }}
+          />
 
-          {/* Export Dropdown */}
+          {/* Export, template and import in one menu instead of three buttons */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button
-                variant="outline"
-                className="gap-2 border-emerald-300 text-emerald-700 hover:bg-emerald-50 shadow-sm rounded-lg font-semibold"
-              >
-                <Download className="h-4 w-4" /> Export Calendar
+              <Button variant="outline" className="h-10 gap-2 rounded-lg bg-white font-medium text-slate-700">
+                <FileSpreadsheet className="h-4 w-4 text-slate-500" />
+                {isTeacher ? "Export" : "Import / Export"}
+                <ChevronDown className="h-4 w-4 text-slate-400" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60 rounded-xl p-1.5 shadow-lg bg-white border border-slate-200">
-              <DropdownMenuLabel className="text-xs text-slate-500 font-bold px-2 py-1 flex items-center gap-1.5">
-                <FileSpreadsheet className="h-3.5 w-3.5" /> Export Options (.xlsx)
-              </DropdownMenuLabel>
-              <DropdownMenuItem
-                onClick={() => exportToExcel("All")}
-                className="cursor-pointer font-medium text-sm py-2 rounded-lg hover:bg-slate-100"
-              >
-                <Layers className="h-4 w-4 mr-2 text-slate-700" />
-                All Years (Complete Sheet)
+            <DropdownMenuContent align="end" className="w-56 rounded-xl p-1.5 shadow-lg bg-white border border-slate-200">
+              <DropdownMenuLabel className="px-2 py-1 text-xs font-semibold text-slate-500">Export (.xlsx)</DropdownMenuLabel>
+              <DropdownMenuItem onClick={() => exportToExcel("All")} className="cursor-pointer rounded-lg py-2 text-sm font-medium">
+                <Layers className="mr-2 h-4 w-4 text-slate-500" />
+                All years
               </DropdownMenuItem>
-              <DropdownMenuSeparator className="my-1 border-slate-100" />
-              <DropdownMenuItem
-                onClick={() => exportToExcel("1st Year")}
-                className="cursor-pointer font-medium text-sm py-2 rounded-lg hover:bg-blue-50 text-blue-700"
-              >
-                <span className="h-2 w-2 rounded-full bg-blue-600 mr-2" />
-                1st Year Calendar
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => exportToExcel("2nd Year")}
-                className="cursor-pointer font-medium text-sm py-2 rounded-lg hover:bg-emerald-50 text-emerald-700"
-              >
-                <span className="h-2 w-2 rounded-full bg-emerald-600 mr-2" />
-                2nd Year Calendar
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => exportToExcel("3rd Year")}
-                className="cursor-pointer font-medium text-sm py-2 rounded-lg hover:bg-amber-50 text-amber-700"
-              >
-                <span className="h-2 w-2 rounded-full bg-amber-600 mr-2" />
-                3rd Year Calendar
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => exportToExcel("4th Year")}
-                className="cursor-pointer font-medium text-sm py-2 rounded-lg hover:bg-purple-50 text-purple-700"
-              >
-                <span className="h-2 w-2 rounded-full bg-purple-600 mr-2" />
-                4th Year Calendar
-              </DropdownMenuItem>
+              {(["1st Year", "2nd Year", "3rd Year", "4th Year"] as const).map((year) => (
+                <DropdownMenuItem key={year} onClick={() => exportToExcel(year)} className="cursor-pointer rounded-lg py-2 pl-8 text-sm">
+                  {year}
+                </DropdownMenuItem>
+              ))}
+
+              {!isTeacher && (
+                <>
+                  <DropdownMenuSeparator className="my-1.5" />
+                  <DropdownMenuLabel className="px-2 py-1 text-xs font-semibold text-slate-500">Import</DropdownMenuLabel>
+                  <DropdownMenuItem onClick={downloadTemplate} className="cursor-pointer rounded-lg py-2 text-sm font-medium">
+                    <Download className="mr-2 h-4 w-4 text-slate-500" />
+                    Download template
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={loadState !== "ready"}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="cursor-pointer rounded-lg py-2 text-sm font-medium"
+                  >
+                    <FileUp className="mr-2 h-4 w-4 text-slate-500" />
+                    Bulk import…
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
 
           {!isTeacher && (
             <>
               <Button
-                variant="outline"
-                onClick={downloadTemplate}
-                className="gap-2 border-blue-200 text-blue-700 hover:bg-blue-50 shadow-sm rounded-lg"
+                onClick={() => openNewEntryForm()}
+                disabled={loadState !== "ready"}
+                className="h-10 gap-2 rounded-lg bg-blue-600 font-semibold text-white shadow-sm hover:bg-blue-700"
               >
-                <Download className="h-4 w-4" /> Template
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => fileInputRef.current?.click()}
-                className="gap-2 border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm rounded-lg"
-              >
-                <FileUp className="h-4 w-4" /> Bulk Import
+                <Plus className="h-4 w-4" /> Add event
               </Button>
               <Button
                 onClick={handleSave}
-                disabled={isSaving || !currentAcademicSession?.id}
-                className="gap-2 bg-slate-900 hover:bg-black text-white shadow-sm rounded-lg font-semibold"
+                disabled={isSaving || !currentAcademicSession?.id || loadState !== "ready"}
+                title={isDirty ? "You have unsaved changes" : undefined}
+                className="h-10 gap-2 rounded-lg bg-slate-900 font-semibold text-white shadow-sm hover:bg-black"
               >
                 <Save className="h-4 w-4" />
-                {isSaving ? "Saving..." : "Persist Changes"}
+                {isSaving ? "Saving…" : "Save changes"}
+                {isDirty && !isSaving && <span className="h-2 w-2 rounded-full bg-amber-400" aria-label="Unsaved changes" />}
               </Button>
             </>
           )}
@@ -1007,7 +1071,11 @@ export default function AcademicCalendar() {
               {!isTeacher && (
                 <Switch
                   checked={isSaturdayWorking}
-                  onCheckedChange={(checked) => dispatch(setIsSaturdayWorking(checked))}
+                  onCheckedChange={(checked) => {
+                    // The header session's rule is app-wide state; another session's stays on this page
+                    if (viewingHeaderSession) dispatch(setIsSaturdayWorking(checked));
+                    else setPageSaturdayWorking(checked);
+                  }}
                   aria-label="Toggle working Saturdays"
                   className="data-[state=checked]:bg-blue-600"
                 />
@@ -1651,6 +1719,30 @@ export default function AcademicCalendar() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Switching session with unsaved edits: ask before they are discarded */}
+      <AlertDialog open={pendingSessionId !== null} onOpenChange={(open) => !open && setPendingSessionId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You have calendar changes that are not saved. Switching to another session discards them. Use Persist Changes first
+              to keep them.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Stay on this session</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (pendingSessionId !== null) pageSession?.setSessionId(pendingSessionId);
+                setPendingSessionId(null);
+              }}
+            >
+              Discard and switch
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

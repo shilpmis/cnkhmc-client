@@ -216,7 +216,7 @@ export default function SubjectAssignment() {
       
       // Try to find if class name contains "1st_year", "2nd_year", etc.
       // We map these to our Subject year field "1st Year", "2nd Year", etc.
-      const years = ["1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year"]
+      const years = ["1st Year", "2nd Year", "3rd Year", "4th Year"]
       const matchedYear = years.find(y => {
         const normalizedYUnderscore = y.toLowerCase().replace(" ", "_") // "1st_year"
         const normalizedYSpace = y.toLowerCase() // "1st year"

@@ -85,8 +85,25 @@ export function useAcademicSession(): AcademicSession {
   return page ? page.session : globalSession
 }
 
-/** Session dropdown for a page wrapped in PageAcademicSessionProvider. */
-export function PageAcademicSessionSelect({ className, showLabel = false }: { className?: string; showLabel?: boolean }) {
+/** The page's session controls, for a page that needs more than the dropdown (null outside a provider). */
+export function usePageAcademicSession() {
+  return useContext(PageAcademicSessionContext)
+}
+
+/**
+ * Session dropdown for a page wrapped in PageAcademicSessionProvider. `beforeChange` lets a page with
+ * unsaved work step in: return false to keep the current session (the page can ask the user, then call
+ * setSessionId from usePageAcademicSession itself).
+ */
+export function PageAcademicSessionSelect({
+  className,
+  showLabel = false,
+  beforeChange,
+}: {
+  className?: string
+  showLabel?: boolean
+  beforeChange?: (nextSessionId: number) => boolean
+}) {
   const page = useContext(PageAcademicSessionContext)
   const { t } = useTranslation()
   if (!page) return null
@@ -94,7 +111,14 @@ export function PageAcademicSessionSelect({ className, showLabel = false }: { cl
   return (
     <div className={cn("flex flex-col gap-1", className)}>
       {showLabel && <span className="text-xs font-medium text-muted-foreground">{t("academic_session", "Academic session")}</span>}
-      <Select value={page.session?.id ? String(page.session.id) : undefined} onValueChange={(v) => page.setSessionId(Number(v))}>
+      <Select
+        value={page.session?.id ? String(page.session.id) : undefined}
+        onValueChange={(v) => {
+          const next = Number(v)
+          if (beforeChange && !beforeChange(next)) return
+          page.setSessionId(next)
+        }}
+      >
         <SelectTrigger className={cn("w-[180px] bg-background", page.differsFromGlobal && "border-amber-400 ring-1 ring-amber-200")}>
           <SelectValue placeholder={t("select_academic_year")} />
         </SelectTrigger>

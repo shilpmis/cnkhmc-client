@@ -285,7 +285,7 @@ export default function DepartmentManagement() {
                 <option value="2nd Year">{t("2nd_year")}</option>
                 <option value="3rd Year">{t("3rd_year")}</option>
                 <option value="4th Year">{t("4th_year")}</option>
-                <option value="5th Year">{t("5th_year")}</option>
+                {/* <option value="5th Year">{t("5th_year")}</option> */}
               </select>
               <p className="text-xs text-slate-500">All subjects in the list below will be assigned to this year.</p>
             </div>

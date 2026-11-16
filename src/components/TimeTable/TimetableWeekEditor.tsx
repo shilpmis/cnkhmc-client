@@ -17,7 +17,7 @@ import { selectAcademicClasses } from "@/redux/slices/academicSlice"
 import { useLazyGetSubjectsForDivisionQuery, useAssignSubjectToDivisionMutation, useLazyGetAllSubjectsQuery } from "@/services/subjects"
 import { useLazyGetAllTeachingStaffQuery } from "@/services/StaffService"
 import { useFetchPracticalBatchSettingsQuery } from "@/services/StudentServices"
-import { useUpdateWeekWiseTimeTableForDivisionMutation, useSaveTimetableVersionMutation, useLazyGetTimetableVersionsQuery, useRestoreTimetableVersionMutation, useVerifyPeriodConfigurationForDayMutation } from "@/services/timetableService"
+import { useSaveTermWeekMutation, useUpdateWeekWiseTimeTableForDivisionMutation, useSaveTimetableVersionMutation, useLazyGetTimetableVersionsQuery, useRestoreTimetableVersionMutation, useVerifyPeriodConfigurationForDayMutation } from "@/services/timetableService"
 import html2canvas from "html2canvas"
 import jsPDF from "jspdf"
 import { parseBackendError } from "@/lib/errorParser"
@@ -40,6 +40,8 @@ import type { StaffType } from "@/types/staff"
 
 interface TimetableWeekEditorProps {
   timetableConfig: TimeTableConfigForSchool
+  /** When set, the timetable being edited is this term's own saved copy rather than the live timetable. */
+  termId?: number | null
   divisionId: number
   days: { value: string; label: string }[]
   onSave: () => void
@@ -62,7 +64,7 @@ interface PeriodState extends Partial<PeriodsConfig> {
   class_day_config_id: number;
 }
 
-export default function TimetableWeekEditor({ timetableConfig, divisionId, days, onSave }: TimetableWeekEditorProps) {
+export default function TimetableWeekEditor({ timetableConfig, divisionId, days, onSave, termId }: TimetableWeekEditorProps) {
   const { t } = useTranslation()
   const { toast } = useToast()
   const currentAcademicSession = useAcademicSession()
@@ -72,7 +74,9 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
   const [getAllSubjects, { data: allSubjectsData }] = useLazyGetAllSubjectsQuery()
   const [assignSubjectToDivision] = useAssignSubjectToDivisionMutation()
   const [getTeachingStaff, { data: staffData }] = useLazyGetAllTeachingStaffQuery()
-  const [updateWeekWiseTimeTable, { isLoading: isUpdating }] = useUpdateWeekWiseTimeTableForDivisionMutation()
+  const [updateWeekWiseTimeTable, { isLoading: isUpdatingLive }] = useUpdateWeekWiseTimeTableForDivisionMutation()
+  const [saveTermWeek, { isLoading: isUpdatingTerm }] = useSaveTermWeekMutation()
+  const isUpdating = isUpdatingLive || isUpdatingTerm
   const [verifyPeriodConfiguration] = useVerifyPeriodConfigurationForDayMutation()
 
   const [subjects, setSubjects] = useState<SubjectDivisionMaster[]>([])
@@ -146,10 +150,17 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
     status: "ok" | "under" | "over"
     isNonLecture: boolean
   }
-  const [subjectHourCheck, setSubjectHourCheck] = useState<{ under: HourSummaryRow[]; over: HourSummaryRow[]; summary: HourSummaryRow[] }>({
+  type TermStatus = { configured: number; covered: number; missing: string[]; complete: boolean }
+  const [subjectHourCheck, setSubjectHourCheck] = useState<{
+    under: HourSummaryRow[]
+    over: HourSummaryRow[]
+    summary: HourSummaryRow[]
+    terms: TermStatus | null
+  }>({
     under: [],
     over: [],
     summary: [],
+    terms: null,
   })
 
   /** The timetable on screen as the server expects it (periods per weekday config). */
@@ -188,7 +199,7 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
     if (!currentAcademicSession || !divisionId) return null
     const res = await ApiService.post(
       "timetable/hours-check",
-      { division_id: Number(divisionId), academic_session_id: currentAcademicSession.id, days: buildCheckDays(state) },
+      { division_id: Number(divisionId), academic_session_id: currentAcademicSession.id, days: buildCheckDays(state), ...(termId ? { term_id: termId } : {}) },
       { timeout: 30000 },
     )
     const summary: HourSummaryRow[] = (res.data?.summary || []).map((r: any) => {
@@ -202,7 +213,16 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
         isNonLecture: r.is_non_lecture ?? !!subject?.is_non_lecture,
       }
     })
-    return { under: summary.filter((r) => r.status === "under"), over: summary.filter((r) => r.status === "over"), summary }
+    const terms: TermStatus | null = res.data?.terms?.configured > 0 ? res.data.terms : null
+    // With terms configured the syllabus is only owed once every term has its timetable; until then the
+    // hours are progress, not a shortage, so nothing blocks or warns.
+    const checking = !terms || terms.complete
+    return {
+      under: checking ? summary.filter((r) => r.status === "under") : [],
+      over: checking ? summary.filter((r) => r.status === "over") : [],
+      summary,
+      terms,
+    }
   }
 
   useEffect(() => {
@@ -213,7 +233,7 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
         .catch((err) => console.error("Error checking syllabus hours:", err))
     }, 500)
     return () => clearTimeout(handle)
-  }, [periodsState, subjectsData, currentAcademicSession?.id, divisionId])
+  }, [periodsState, subjectsData, currentAcademicSession?.id, divisionId, termId])
 
   // Initialize data
   useEffect(() => {
@@ -360,6 +380,7 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
               payload: {
                 class_day_config_id: dayConfig.id,
                 division_id: divisionId,
+                ...(termId ? { term_id: termId } : {}),
                 period_order: period.period_order,
                 start_time: period.start_time,
                 end_time: period.end_time,
@@ -606,6 +627,7 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
               payload: {
                 class_day_config_id: dayConfig.id,
                 division_id: divisionId,
+                ...(termId ? { term_id: termId } : {}),
                 period_order: pOrder,
                 start_time: startTime,
                 end_time: endTime,
@@ -907,7 +929,12 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
             days: payloadDays
         };
 
-        await updateWeekWiseTimeTable({ payload }).unwrap();
+        if (termId) {
+          // the term's own saved timetable; the live one only changes if this is the term running today
+          await saveTermWeek({ payload: { ...payload, term_id: termId } }).unwrap();
+        } else {
+          await updateWeekWiseTimeTable({ payload }).unwrap();
+        }
         
         toast({ title: t("success"), description: t("timetable_updated_successfully") });
         setHasChanges(false);
@@ -1208,6 +1235,15 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
       {subjectHourCheck.summary.length > 0 && (
         <Card className="mb-4 border-slate-200">
           <CardContent className="p-3 space-y-3">
+            {subjectHourCheck.terms && (
+              <p className="text-xs text-slate-600">
+                Hours across all {subjectHourCheck.terms.configured} terms ({subjectHourCheck.terms.covered} of{" "}
+                {subjectHourCheck.terms.configured} have a timetable).
+                {subjectHourCheck.terms.complete
+                  ? " Every term is configured, so the totals must match the syllabus."
+                  : ` Still to configure: ${subjectHourCheck.terms.missing.join(", ")}. The syllabus is checked once every term is done.`}
+              </p>
+            )}
             {[false, true].map((nonLecture) => {
               const rows = subjectHourCheck.summary.filter((r) => r.isNonLecture === nonLecture)
               if (rows.length === 0) return null
@@ -1221,7 +1257,9 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
                       <div
                         key={r.id}
                         className={`flex items-center justify-between rounded-md border px-3 py-1.5 text-xs ${
-                          r.status === "under"
+                          subjectHourCheck.terms && !subjectHourCheck.terms.complete
+                            ? "border-slate-200 bg-slate-50 text-slate-700"
+                            : r.status === "under"
                             ? "border-red-200 bg-red-50 text-red-700"
                             : r.status === "over"
                               ? "border-amber-200 bg-amber-50 text-amber-700"

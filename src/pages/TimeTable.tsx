@@ -16,6 +16,7 @@ import {
   useLazyFetchTimeTableConfigForDivisionQuery,
   useDeleteDayWiseTimeTableForDivisonMutation,
   useGetTimetableVersionsQuery,
+  useGetAcademicTermsQuery,
   exportTimetablePDF,
 } from "@/services/timetableService"
 import TimetableDisplay from "@/components/TimeTable/TimetableDisplay"
@@ -23,6 +24,7 @@ import TimetableWeekEditor from "@/components/TimeTable/TimetableWeekEditor"
 import TimetableWeekView from "@/components/TimeTable/TimetableWeekView"
 import DayConfigurationView from "@/components/TimeTable/DayConfigurationView"
 import TimetableHistoryDialog from "@/components/TimeTable/TimetableHistoryDialog"
+import TimetableTerms from "@/components/TimeTable/TimetableTerms"
 import { format } from "date-fns"
 import {
   Dialog,
@@ -60,6 +62,7 @@ function TimetableManagementContent() {
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [isHistoryDialogOpen, setIsHistoryDialogOpen] = useState(false)
+  const [selectedTermId, setSelectedTermId] = useState<number | null>(null)
 
   const { data: timetableVersions = [] } = useGetTimetableVersionsQuery(
     {
@@ -69,7 +72,31 @@ function TimetableManagementContent() {
     { skip: !selectedDivision || !currentAcademicSession }
   )
 
-  const activeVersion = timetableVersions.find((v: any) => v.is_active) || timetableVersions[0]
+  const { data: terms = [] } = useGetAcademicTermsQuery(
+    { class_id: Number(selectedClass), academic_session_id: currentAcademicSession?.id || 0, division_id: Number(selectedDivision) },
+    { skip: !selectedClass || !selectedDivision || !currentAcademicSession },
+  )
+  const termMode = terms.length > 0
+  const selectedTerm = terms.find((x) => x.id === selectedTermId) || null
+
+  // With terms, the screens show the saved timetable of the selected term; until it has loaded, show nothing
+  // rather than the live timetable, which another term may differ from.
+  const configTermId = (fetchConfigResult.originalArgs as any)?.term_id ?? null
+  const termWaiting = termMode && (!selectedTerm || configTermId !== selectedTerm.id || fetchConfigResult.currentData === undefined)
+
+  const liveVersion = timetableVersions.find((v: any) => v.is_active) || timetableVersions[0]
+  const activeVersion = termMode && selectedTerm
+    ? { version_name: selectedTerm.name, start_date: selectedTerm.start_date, end_date: selectedTerm.end_date }
+    : liveVersion
+
+  const reloadConfig = () => {
+    if (!selectedDivision || !currentAcademicSession) return
+    fetchTimeTableConfig({
+      academic_session_id: currentAcademicSession.id,
+      division_id: Number(selectedDivision),
+      term_id: selectedTermId,
+    })
+  }
 
   const formatDateDisplay = (dateStr: string | null) => {
     if (!dateStr) return null
@@ -93,9 +120,15 @@ function TimetableManagementContent() {
       fetchTimeTableConfig({
         academic_session_id: currentAcademicSession.id,
         division_id: Number(selectedDivision),
+        term_id: selectedTermId,
       })
     }
-  }, [selectedClass, selectedDivision, currentAcademicSession, fetchTimeTableConfig])
+  }, [selectedClass, selectedDivision, currentAcademicSession, fetchTimeTableConfig, selectedTermId])
+
+  // A new class, division or session starts without a term; the terms bar picks one once it has loaded them
+  useEffect(() => {
+    setSelectedTermId(null)
+  }, [selectedClass, selectedDivision, currentAcademicSession?.id])
 
   // Handle class change
   const handleClassChange = (value: string) => {
@@ -139,10 +172,7 @@ function TimetableManagementContent() {
       setIsDeleteConfirmOpen(false)
       
       // Refresh data
-      fetchTimeTableConfig({
-        academic_session_id: currentAcademicSession!.id,
-        division_id: Number(selectedDivision),
-      })
+      reloadConfig()
     } catch (err: any) {
       toast({
         variant: "destructive",
@@ -298,10 +328,7 @@ function TimetableManagementContent() {
               size="icon" 
               onClick={() => {
                 if (selectedClass && selectedDivision && currentAcademicSession) {
-                  fetchTimeTableConfig({
-                    academic_session_id: currentAcademicSession.id,
-                    division_id: Number(selectedDivision),
-                  })
+                  reloadConfig()
                 }
               }}
               disabled={!selectedDivision || isFetching}
@@ -416,6 +443,7 @@ function TimetableManagementContent() {
                           )}
                           {t("export_pdf") || "Export PDF"}
                         </Button>
+                        {!termMode && (
                         <Button
                           variant="outline"
                           onClick={() => setIsDeleteConfirmOpen(true)}
@@ -429,11 +457,20 @@ function TimetableManagementContent() {
                           )}
                           {t("delete_timetable")}
                         </Button>
+                        )}
                       </>
                     )}
                   </div>
                 </div>
               </div>
+
+              <TimetableTerms
+                classId={Number(selectedClass)}
+                divisionId={Number(selectedDivision)}
+                academicSessionId={currentAcademicSession.id}
+                selectedTermId={selectedTermId}
+                onSelectTerm={setSelectedTermId}
+              />
 
               {/* Delete Confirmation Dialog */}
               <Dialog open={isDeleteConfirmOpen} onOpenChange={setIsDeleteConfirmOpen}>
@@ -472,6 +509,12 @@ function TimetableManagementContent() {
               </Dialog>
 
               {/* Navigation Tabs */}
+              {termWaiting ? (
+                <div className="flex items-center justify-center gap-2 p-12 text-gray-600">
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  Loading the term timetable…
+                </div>
+              ) : (
               <Tabs value={activeTab} onValueChange={setActiveTab}>
                     <div className="border-b">
                       <TabsList className="h-auto p-0 bg-transparent">
@@ -558,11 +601,9 @@ function TimetableManagementContent() {
                             timetableConfig={timetableConfig!}
                             divisionId={Number(selectedDivision)}
                             days={days}
+                            termId={termMode ? selectedTerm?.id ?? null : null}
                             onSave={() => {
-                              fetchTimeTableConfig({
-                                academic_session_id: currentAcademicSession.id,
-                                division_id: Number(selectedDivision),
-                              })
+                              reloadConfig()
                             }}
                           />
                       </TabsContent>
@@ -611,6 +652,7 @@ function TimetableManagementContent() {
                       </TabsContent>
                     </div>
                   </Tabs>
+              )}
             </div>
           </>
         )}
@@ -624,10 +666,7 @@ function TimetableManagementContent() {
           divisionId={Number(selectedDivision)}
           academicSessionId={currentAcademicSession.id}
           onRestored={() => {
-            fetchTimeTableConfig({
-              academic_session_id: currentAcademicSession.id,
-              division_id: Number(selectedDivision),
-            })
+            reloadConfig()
           }}
         />
       )}

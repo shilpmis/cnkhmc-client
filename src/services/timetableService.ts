@@ -5,9 +5,22 @@ import { setSchoolCredential } from "@/redux/slices/schoolSlice";
 import baseUrl from "@/utils/base-urls";
 import { ClassDayConfigForTimeTable, labConfig, PeriodsConfig, SchoolSubject, SubjectDivisionMaster, SubjectDivisionStaffMaster, TimeTableConfigForSchool, TypeForCretePeriodsConfigForADay, TypeForUpdatePeriodsConfigForADay, WeeklyTimeTableForDivision, TypeForUpdatePeriodsConfigForAWeek } from "@/types/subjects";
 
+/** A term of an academic session for a class; version info is present when a division was asked for. */
+export type AcademicTerm = {
+    id: number
+    term_number: number
+    name: string
+    start_date: string
+    end_date: string
+    is_current: boolean
+    version_id: number | null
+    has_timetable: boolean
+    is_active: boolean
+}
+
 export const TimeTableApi = createApi({
     reducerPath: 'timeTableApi',
-    tagTypes: ['TimeTableConfig', 'PeriodsConfig', 'LabConfig', 'TimetableVersions'],
+    tagTypes: ['TimeTableConfig', 'PeriodsConfig', 'LabConfig', 'TimetableVersions', 'Terms'],
     baseQuery: fetchBaseQuery({
         baseUrl: `${baseUrl.serverUrl}api/v1/`,
         prepareHeaders: (headers, { getState }) => {
@@ -91,9 +104,9 @@ export const TimeTableApi = createApi({
             invalidatesTags: ['TimeTableConfig'],
         }),
 
-        fetchTimeTableConfigForDivision: builder.query<TimeTableConfigForSchool, { academic_session_id: number, division_id: number }>({
-            query: ({ academic_session_id, division_id }) => ({
-                url: `/timetable/${division_id}?academic_session=${academic_session_id}`,
+        fetchTimeTableConfigForDivision: builder.query<TimeTableConfigForSchool, { academic_session_id: number, division_id: number, term_id?: number | null }>({
+            query: ({ academic_session_id, division_id, term_id }) => ({
+                url: `/timetable/${division_id}?academic_session=${academic_session_id}${term_id ? `&term_id=${term_id}` : ''}`,
                 method: "GET",
             }),
             providesTags: ['PeriodsConfig', 'TimeTableConfig'],
@@ -126,6 +139,26 @@ export const TimeTableApi = createApi({
             invalidatesTags: ['PeriodsConfig', 'TimeTableConfig', 'TimetableVersions'],
         }),
 
+
+        makeTermLive: builder.mutation<any, { division_id: number, term_id: number }>({
+            query: (body) => ({
+                url: `/timetable/terms/make-live`,
+                method: "POST",
+                body,
+            }),
+            invalidatesTags: ['PeriodsConfig', 'TimeTableConfig', 'TimetableVersions', 'Terms'],
+        }),
+
+        // Saves the week being edited into a term's own saved timetable (the live timetable is not touched
+        // unless that term is the one running today)
+        saveTermWeek: builder.mutation<any, { payload: TypeForUpdatePeriodsConfigForAWeek & { term_id: number } }>({
+            query: ({ payload }) => ({
+                url: `/timetable/term/week`,
+                method: "PUT",
+                body: payload
+            }),
+            invalidatesTags: ['PeriodsConfig', 'TimeTableConfig', 'TimetableVersions', 'Terms'],
+        }),
 
         updateSinglePeriod: builder.mutation<PeriodsConfig, { period_id: number, payload: Partial<PeriodsConfig> }>({
             query: ({ period_id, payload }) => ({
@@ -229,6 +262,33 @@ export const TimeTableApi = createApi({
             invalidatesTags: ['TimetableVersions'],
         }),
 
+        getAcademicTerms: builder.query<AcademicTerm[], { class_id: number, academic_session_id: number, division_id?: number }>({
+            query: ({ class_id, academic_session_id, division_id }) => ({
+                url: `/timetable/terms`,
+                method: "GET",
+                params: { class_id, academic_session_id, division_id },
+            }),
+            providesTags: ['Terms'],
+        }),
+
+        saveAcademicTerms: builder.mutation<AcademicTerm[], { class_id: number, academic_session_id: number, terms: { name: string, start_date: string, end_date: string }[] }>({
+            query: (body) => ({
+                url: `/timetable/terms`,
+                method: "POST",
+                body,
+            }),
+            invalidatesTags: ['Terms', 'TimetableVersions'],
+        }),
+
+        activateAcademicTerm: builder.mutation<any, { division_id: number, term_id: number }>({
+            query: (body) => ({
+                url: `/timetable/terms/activate`,
+                method: "POST",
+                body,
+            }),
+            invalidatesTags: ['PeriodsConfig', 'TimeTableConfig', 'TimetableVersions', 'Terms'],
+        }),
+
     })
 
 })
@@ -258,6 +318,11 @@ export const {
     useLazyGetTimetableVersionsQuery,
     useRestoreTimetableVersionMutation,
     useDeleteTimetableVersionMutation,
+    useGetAcademicTermsQuery,
+    useSaveAcademicTermsMutation,
+    useActivateAcademicTermMutation,
+    useSaveTermWeekMutation,
+    useMakeTermLiveMutation,
 } = TimeTableApi;
 
 export const exportTimetablePDF = async (divisionId: number, academicSessionId: number) => {

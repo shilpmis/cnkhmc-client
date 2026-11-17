@@ -269,6 +269,35 @@ export const DEFAULT_NON_LECTURE_PDF_CONFIG: NonLecturePdfConfig = {
   customFooterNote: "Official Teaching, Demonstration & Clinical Posting Record | Homoeopathic Medical Education Regulations",
 };
 
+/**
+ * The server sends a template's own fields in camelCase (departmentId, activityType, totalHours...) while
+ * this app reads them in snake_case (department_id, activity_type, total_hours...). Without the snake_case
+ * names, filters by department / class / activity type matched nothing and the hours and type were blank.
+ */
+const TEMPLATE_KEYS: [string, string][] = [
+  ["schoolId", "school_id"],
+  ["departmentId", "department_id"],
+  ["classId", "class_id"],
+  ["subjectId", "subject_id"],
+  ["academicSessionId", "academic_session_id"],
+  ["activityType", "activity_type"],
+  ["totalHours", "total_hours"],
+  ["teachingHours", "teaching_hours"],
+  ["isActive", "is_active"],
+  ["pdfConfig", "pdf_config"],
+  ["createdAt", "created_at"],
+  ["updatedAt", "updated_at"],
+];
+
+const withSnakeCaseFields = <T extends Record<string, any>>(template: T): T => {
+  if (!template || typeof template !== "object") return template;
+  const out: Record<string, any> = { ...template };
+  for (const [camel, snake] of TEMPLATE_KEYS) {
+    if (out[snake] === undefined && out[camel] !== undefined) out[snake] = out[camel];
+  }
+  return out as T;
+};
+
 export const NonLectureApi = createApi({
   reducerPath: "nonLectureApi",
   baseQuery: fetchBaseQuery({
@@ -295,6 +324,10 @@ export const NonLectureApi = createApi({
         method: "GET",
         params,
       }),
+      transformResponse: (res: { success: boolean; data: NonLectureTemplate[] }) => ({
+        ...res,
+        data: (res?.data || []).map(withSnakeCaseFields),
+      }),
       providesTags: ["NonLectureTemplate"],
     }),
 
@@ -302,6 +335,10 @@ export const NonLectureApi = createApi({
       query: ({ id }) => ({
         url: `non-lecture-templates/${id}`,
         method: "GET",
+      }),
+      transformResponse: (res: { success: boolean; data: NonLectureTemplate }) => ({
+        ...res,
+        data: withSnakeCaseFields(res?.data),
       }),
       providesTags: ["NonLectureTemplate"],
     }),

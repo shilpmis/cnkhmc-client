@@ -658,12 +658,13 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
     const newState = { ...periodsState };
     if (editingPeriod) {
         const targetPeriodOrder = editingPeriod.period_order;
-        const targetBatchIndex = 0; // Simplified for this logic structure
         const maxSpan = Math.max(editSpan, originalSpan);
         
         for (let i = 0; i < maxSpan; i++) {
             const pOrder = targetPeriodOrder + i;
             const periodsForOrder = newState[editDayValue].filter(p => p.period_order === pOrder);
+            // the row being edited is the one of the clicked batch, not simply the first row of the slot
+            const targetBatchIndex = periodsForOrder.findIndex(p => (p.batch_name || "") === (editingPeriod.batch_name || ""));
             
             if (isAddingBatch) {
                 if (i >= editSpan) continue;
@@ -700,7 +701,7 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
                 }
             } else {
                 // Regular edit
-                if (targetBatchIndex < periodsForOrder.length) {
+                if (targetBatchIndex >= 0) {
                     const periodToUpdate = periodsForOrder[targetBatchIndex];
                     const indexInState = newState[editDayValue].indexOf(periodToUpdate);
                     
@@ -1756,7 +1757,7 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
             <AlertDialogDescription>
               {validationType === "under" ? (
                 <div className="space-y-2">
-                  <p className="text-red-600 font-medium">Counting every timetable version of the session (working days of the academic calendar inside each version's dates), these subjects have fewer allocated hours than the Lesson Plan requires. You cannot proceed with saving.</p>
+                  <p className="text-amber-600 font-medium">Counting every timetable version of the session (working days of the academic calendar inside each version's dates), these subjects have fewer allocated hours than the Lesson Plan requires. You can still save the timetable.</p>
                   <ul className="list-disc pl-5">
                     {subjectHourCheck.under.map((sub: any, i: number) => (
                       <li key={i}>
@@ -1781,9 +1782,7 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            {validationType === "over" && (
-              <AlertDialogAction onClick={() => executeSaveAll()}>Save Anyway</AlertDialogAction>
-            )}
+            <AlertDialogAction onClick={() => executeSaveAll()}>Save Anyway</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

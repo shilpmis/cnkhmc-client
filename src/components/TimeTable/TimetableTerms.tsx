@@ -33,8 +33,6 @@ interface Props {
 
 type TermRow = { name: string; start_date: string; end_date: string }
 
-const MAX_TERMS = 12
-
 const show = (d: string) => {
   try {
     return format(new Date(`${d}T00:00:00`), "MMM d, yyyy")
@@ -74,7 +72,7 @@ export default function TimetableTerms({ classId, divisionId, academicSessionId,
   }, [open])
 
   const setCount = (value: number) => {
-    const count = Math.min(MAX_TERMS, Math.max(1, Math.floor(value) || 1))
+    const count = Math.max(1, Math.floor(value) || 1)
     setRows((prev) =>
       count <= prev.length
         ? prev.slice(0, count)
@@ -262,7 +260,6 @@ export default function TimetableTerms({ classId, divisionId, academicSessionId,
                 id="term-count"
                 type="number"
                 min={1}
-                max={MAX_TERMS}
                 className="w-24"
                 value={rows.length}
                 onChange={(e) => setCount(Number(e.target.value))}

@@ -259,17 +259,54 @@ export default function NonLectureTemplateSettings() {
   }, [templates, selectedConfigTemplateId])
 
   // Filtered Templates
+  const normalize = (v: unknown) => String(v ?? "").trim().toLowerCase()
+
   const filteredTemplates = useMemo(() => {
-    return templates.filter((tmpl) => {
-      const matchSearch =
-        tmpl.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (tmpl.code && tmpl.code.toLowerCase().includes(searchTerm.toLowerCase()))
-      const matchClass = filterClass === "all" || String(tmpl.class_id) === filterClass
-      const matchDept = filterDepartment === "all" || String(tmpl.department_id) === filterDepartment
-      const matchActivity = filterActivityType === "all" || tmpl.activity_type === filterActivityType
+    const words = normalize(searchTerm).split(/\s+/).filter(Boolean)
+    return templates.filter((tmpl: any) => {
+      // every word typed must appear in the title, code, description, activity type, class or department
+      const haystack = normalize(
+        [tmpl.title, tmpl.code, tmpl.description, tmpl.activity_type, tmpl.class?.class, tmpl.department?.name].join(" ")
+      )
+      const matchSearch = words.every((w) => haystack.includes(w))
+      // a template that is not tied to a class applies to every class, so it stays in each class's list
+      const matchClass = filterClass === "all" || !tmpl.class_id || String(tmpl.class_id) === filterClass
+      const matchDept =
+        filterDepartment === "all" ||
+        (filterDepartment === "none" ? !tmpl.department_id : String(tmpl.department_id) === filterDepartment)
+      const matchActivity = filterActivityType === "all" || normalize(tmpl.activity_type) === normalize(filterActivityType)
       return matchSearch && matchClass && matchDept && matchActivity
     })
   }, [templates, searchTerm, filterClass, filterDepartment, filterActivityType])
+
+  const hasActiveFilters =
+    searchTerm.trim() !== "" || filterClass !== "all" || filterDepartment !== "all" || filterActivityType !== "all"
+  const clearFilters = () => {
+    setSearchTerm("")
+    setFilterClass("all")
+    setFilterDepartment("all")
+    setFilterActivityType("all")
+  }
+
+  // Departments with the number of templates each has, so an empty department is easy to see
+  const departmentCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const t of templates as any[]) {
+      const key = t.department_id ? String(t.department_id) : "none"
+      counts.set(key, (counts.get(key) || 0) + 1)
+    }
+    return counts
+  }, [templates])
+
+  // The listed types plus any older type still used by a template, so every template can be filtered
+  const filterActivityOptions = useMemo(() => {
+    const extra = new Set<string>()
+    for (const t of templates as any[]) {
+      const type = String(t.activity_type || "").trim()
+      if (type && !ACTIVITY_TYPES.some((a) => normalize(a) === normalize(type))) extra.add(type)
+    }
+    return [...ACTIVITY_TYPES, ...extra]
+  }, [templates])
 
   // Summary Metrics
   const metrics = useMemo(() => {
@@ -1749,7 +1786,7 @@ export default function NonLectureTemplateSettings() {
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
                 <Input
-                  placeholder="Search by template name or code..."
+                  placeholder="Search templates..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="pl-9"
@@ -1781,9 +1818,12 @@ export default function NonLectureTemplateSettings() {
                     <SelectItem value="all">All Departments</SelectItem>
                     {departments.map((d: any) => (
                       <SelectItem key={d.id} value={String(d.id)}>
-                        {d.name}
+                        {d.name} ({departmentCounts.get(String(d.id)) || 0})
                       </SelectItem>
                     ))}
+                    {(departmentCounts.get("none") || 0) > 0 && (
+                      <SelectItem value="none">No department ({departmentCounts.get("none")})</SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
               </div>
@@ -1795,7 +1835,7 @@ export default function NonLectureTemplateSettings() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Activity Types</SelectItem>
-                    {ACTIVITY_TYPES.map((type) => (
+                    {filterActivityOptions.map((type) => (
                       <SelectItem key={type} value={type}>
                         {type}
                       </SelectItem>
@@ -1803,14 +1843,35 @@ export default function NonLectureTemplateSettings() {
                   </SelectContent>
                 </Select>
               </div>
+
+              {hasActiveFilters && (
+                <Button variant="outline" onClick={clearFilters} className="whitespace-nowrap">
+                  Clear filters
+                </Button>
+              )}
             </CardContent>
           </Card>
+
+          {templates.length > 0 && (
+            <p className="text-xs text-gray-500">
+              Showing {filteredTemplates.length} of {templates.length} templates
+            </p>
+          )}
 
           {/* Templates Cards Grid */}
           {isLoading ? (
             <div className="flex items-center justify-center min-h-[300px]">
               <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
             </div>
+          ) : filteredTemplates.length === 0 && templates.length > 0 ? (
+            <Card className="text-center py-12 border-dashed border-2">
+              <CardContent className="flex flex-col items-center justify-center space-y-3">
+                <h3 className="text-lg font-semibold text-gray-900">No templates match these filters</h3>
+                <Button variant="outline" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              </CardContent>
+            </Card>
           ) : filteredTemplates.length === 0 ? (
             <Card className="text-center py-12 border-dashed border-2">
               <CardContent className="flex flex-col items-center justify-center space-y-3">
@@ -1846,11 +1907,14 @@ export default function NonLectureTemplateSettings() {
                     <div>
                       <CardHeader className="pb-3">
                         <div className="flex items-center justify-between gap-2">
-                          <Badge variant="outline" className={`font-semibold px-2.5 py-0.5 text-xs ${badgeClass}`}>
+                          <Badge variant="outline" className={`shrink-0 font-semibold px-2.5 py-0.5 text-xs ${badgeClass}`}>
                             {template.activity_type}
                           </Badge>
                           {template.code && (
-                            <span className="font-mono text-xs font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
+                            <span
+                              title={template.code}
+                              className="min-w-0 truncate font-mono text-xs font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded"
+                            >
                               {template.code}
                             </span>
                           )}

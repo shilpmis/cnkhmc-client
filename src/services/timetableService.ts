@@ -325,8 +325,8 @@ export const {
     useMakeTermLiveMutation,
 } = TimeTableApi;
 
-export const exportTimetablePDF = async (divisionId: number, academicSessionId: number) => {
-  return ApiService.get(`/timetable/export/${divisionId}?academic_session=${academicSessionId}`, {
+export const exportTimetablePDF = async (divisionId: number, academicSessionId: number, termId?: number | null) => {
+  return ApiService.get(`/timetable/export/${divisionId}?academic_session=${academicSessionId}${termId ? `&term_id=${termId}` : ""}`, {
     responseType: 'blob',
     timeout: 30000
   });

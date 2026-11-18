@@ -1558,14 +1558,14 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
       </div>
 
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-lg grid-cols-1 [&>*]:min-w-0">
             <DialogHeader>
                 <DialogTitle>{isAddingBatch ? t("add_batch") : t("edit_period")}</DialogTitle>
                 {!isAddingBatch && <p className="text-sm text-muted-foreground">{originalSpan > 1 ? t("editing_multiple_merged_periods") : t("editing_single_period")}</p>}
             </DialogHeader>
 
-            <div className="space-y-4 py-4">
-                <div className="space-y-2">
+            <div className="space-y-4 py-4 min-w-0">
+                <div className="space-y-2 min-w-0">
                     <Label>{t("duration_consecutive_periods") || "Duration (Periods)"}</Label>
                     <Select value={editSpan.toString()} onValueChange={(v) => setEditSpan(parseInt(v))}>
                         <SelectTrigger>
@@ -1635,7 +1635,7 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
                     </div>
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-2 min-w-0">
                     <Label>{t("batch_name_optional") || "Batch Name (Optional)"}</Label>
                     <Select 
                         value={editBatchName || "none"} 
@@ -1655,16 +1655,16 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
 
                 {!editIsFree && !editIsLibrary && !editIsSeminar && (
                     <>
-                        <div className="space-y-2">
+                        <div className="space-y-2 min-w-0">
                             <Label>{t("subject")}</Label>
                             <Select value={editSubjectId} onValueChange={(v) => { setEditSubjectId(v); setEditStaffId("none"); }}>
                                 <SelectTrigger>
                                     <SelectValue placeholder={t("select_subject")} />
                                 </SelectTrigger>
-                                <SelectContent>
+                                <SelectContent className="max-w-[var(--radix-select-trigger-width)]">
                                     <SelectItem value="none">{t("no_subject")}</SelectItem>
                                     {subjectOptions.filter(opt => !opt.isNonLecture).map(opt => (
-                                        <SelectItem key={opt.value} value={opt.value}>{opt.label} {opt.code ? `(${opt.code})` : ""}</SelectItem>
+                                        <SelectItem key={opt.value} value={opt.value} className="whitespace-normal break-words">{opt.label} {opt.code ? `(${opt.code})` : ""}</SelectItem>
                                     ))}
                                     {subjectOptions.some(opt => opt.isNonLecture) && (
                                         <>
@@ -1672,7 +1672,7 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
                                             <SelectGroup>
                                                 <SelectLabel>Non Lecture Subjects</SelectLabel>
                                                 {subjectOptions.filter(opt => opt.isNonLecture).map(opt => (
-                                                    <SelectItem key={opt.value} value={opt.value}>{opt.label} {opt.code ? `(${opt.code})` : ""}</SelectItem>
+                                                    <SelectItem key={opt.value} value={opt.value} className="whitespace-normal break-words">{opt.label} {opt.code ? `(${opt.code})` : ""}</SelectItem>
                                                 ))}
                                             </SelectGroup>
                                         </>
@@ -1681,13 +1681,13 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
                             </Select>
                         </div>
 
-                        <div className="space-y-2">
+                        <div className="space-y-2 min-w-0">
                             <Label>{t("teacher")}</Label>
                             <Select value={editStaffId} onValueChange={setEditStaffId} disabled={editSubjectId === "none" || editSubjectId.startsWith("new_")}>
                                 <SelectTrigger>
                                     <SelectValue placeholder={t("select_teacher")} />
                                 </SelectTrigger>
-                                <SelectContent>
+                                <SelectContent className="max-w-[var(--radix-select-trigger-width)]">
                                     <SelectItem value="none">{t("no_teacher")}</SelectItem>
                                     {staffOptions.map(opt => (
                                         <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
@@ -1696,7 +1696,7 @@ export default function TimetableWeekEditor({ timetableConfig, divisionId, days,
                             </Select>
                         </div>
 
-                        <div className="space-y-2">
+                        <div className="space-y-2 min-w-0">
                             <Label>{t("lab")}</Label>
                             <Select value={editLabId} onValueChange={setEditLabId}>
                                 <SelectTrigger>

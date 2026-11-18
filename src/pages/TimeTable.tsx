@@ -186,7 +186,7 @@ function TimetableManagementContent() {
     if (!selectedDivision || !currentAcademicSession) return
     try {
       setIsExporting(true)
-      const response = await exportTimetablePDF(Number(selectedDivision), currentAcademicSession.id)
+      const response = await exportTimetablePDF(Number(selectedDivision), currentAcademicSession.id, selectedTermId)
       
       const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }))
       const link = document.createElement('a')

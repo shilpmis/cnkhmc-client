@@ -67,7 +67,6 @@ import OrganizationDashboard from "@/pages/OrganizationDashboard"
 import TeacherDashboard from "@/pages/TeacherDashboard"
 import LessonPlanManager from "@/pages/LessonPlanManager"
 import TeacherLogsReport from "@/pages/TeacherLogsReport"
-import ChatLayout from "@/components/chat/ChatLayout"
 import CertificateTemplates from "@/pages/CertificateTemplates"
 import ExamMasters from "@/pages/ExamMasters"
 import ExamSchedules from "@/pages/ExamSchedules"
@@ -196,15 +195,6 @@ export default function RootRoute() {
               element={
                 <PrivateRoute allowedPermissions={[Permission.VIEW_DASHBOARD]} allowedRoles={[UserRole.ADMIN, UserRole.PRINCIPAL, UserRole.CLERK, UserRole.IT_ADMIN, UserRole.SCHOOL_TEACHER]}>
                   <AcademicCalendar />
-                </PrivateRoute>
-              }
-            />
-
-            <Route
-              path="chat"
-              element={
-                <PrivateRoute>
-                  <ChatLayout />
                 </PrivateRoute>
               }
             />

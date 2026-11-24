@@ -150,6 +150,7 @@ export default function TeacherLogsReport() {
         subjectName: log.periodConfig?.period_config_subject?.subject?.name || t("unknown_subject"),
         className: log.periodConfig?.period_config_class_day?.class?.class || t("unknown_class"),
         periodOrder: log.periodConfig?.period_order,
+        batchName: log.batchName || log.batch_name || "",
         teacherName: log.staffEnrollment?.staff ? `${log.staffEnrollment.staff.first_name} ${log.staffEnrollment.staff.last_name}` : t("unknown_teacher"),
         resourcesUsed: log.resourcesUsed || log.resources_used,
         attendanceRemarks: log.attendanceRemarks || log.attendance_remarks,
@@ -356,7 +357,7 @@ export default function TeacherLogsReport() {
 
         dataToExport.forEach((log, index) => {
           const dateStr = formatDateStr(log.date)
-          const className = log.className || "-"
+          const className = (log.className || "-") + (log.batchName ? ` (${log.batchName})` : "")
           const topicCovered = log.topicCovered || "-"
           const hrs = log.hours && log.hours !== "-" ? `${log.hours}h` : "-"
           const remarks = [log.resourcesUsed, log.attendanceRemarks].filter(Boolean).join(" | ") || "-"
@@ -655,6 +656,9 @@ export default function TeacherLogsReport() {
                         <div className="flex flex-col">
                           <span className="text-xs font-black text-gray-800">{log.subjectName}</span>
                           <span className="text-[10px] text-gray-500 font-bold uppercase">{t("class")}: {log.className}</span>
+                          {log.batchName && (
+                            <span className="text-[10px] text-blue-700 font-bold uppercase">Batch: {log.batchName}</span>
+                          )}
                           <Badge variant="secondary" className="w-fit text-[9px] mt-1 bg-gray-100 text-gray-600 font-bold border-none">
                             {t("period")} {log.periodOrder}
                           </Badge>

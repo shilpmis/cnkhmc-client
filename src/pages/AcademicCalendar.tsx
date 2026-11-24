@@ -929,12 +929,13 @@ function AcademicCalendarContent() {
             }}
           />
 
-          {/* Export, template and import in one menu instead of three buttons */}
+          {/* Export, template and import in one menu instead of three buttons. Teachers only view the calendar, so they get no export. */}
+          {!isTeacher && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" className="h-10 gap-2 rounded-lg bg-white font-medium text-slate-700">
                 <FileSpreadsheet className="h-4 w-4 text-slate-500" />
-                {isTeacher ? "Export" : "Import / Export"}
+                Import / Export
                 <ChevronDown className="h-4 w-4 text-slate-400" />
               </Button>
             </DropdownMenuTrigger>
@@ -970,6 +971,7 @@ function AcademicCalendarContent() {
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+          )}
 
           {!isTeacher && (
             <>

@@ -19,6 +19,7 @@ import { useToast } from "@/hooks/use-toast"
 import { format } from "date-fns"
 import { useLogActivityMutation, NonLectureAssignment, NonLectureTopic } from "@/services/NonLectureService"
 import { Checkbox } from "@/components/ui/checkbox"
+import { useFetchPracticalBatchSettingsQuery } from "@/services/StudentServices"
 
 interface LogNonLectureDialogProps {
   isOpen: boolean
@@ -39,6 +40,7 @@ export default function LogNonLectureDialog({
   const { t } = useTranslation()
   const { toast } = useToast()
   const [logActivity, { isLoading: isSubmitting }] = useLogActivityMutation()
+  const { data: batchSettings } = useFetchPracticalBatchSettingsQuery()
 
   const [date, setDate] = useState<string>(format(new Date(), "yyyy-MM-dd"))
   const [selectedTopicId, setSelectedTopicId] = useState<string>("custom")
@@ -56,7 +58,8 @@ export default function LogNonLectureDialog({
   useEffect(() => {
     if (isOpen && assignment) {
       setDate(format(new Date(), "yyyy-MM-dd"))
-      setBatchName(assignment.batch_name || "All")
+      // A class taught in batches: the teacher picks the batch, so nothing is logged against the wrong one
+      setBatchName(assignment.batch_name && assignment.batch_name.toLowerCase() !== "all" ? assignment.batch_name : "")
       setHoursSpent(1)
       setStudentsCount("")
       setActivityDetails("")
@@ -118,6 +121,15 @@ export default function LogNonLectureDialog({
       assignment?.staff_id ||
       (assignment as any)?.staffId ||
       assignment?.staff?.id
+
+    if (batchOptions.length > 0 && batchName.trim() === "") {
+      toast({
+        variant: "destructive",
+        title: "Validation Error",
+        description: "Select the batch this session was conducted for.",
+      })
+      return
+    }
 
     if (!activityDetails.trim() && selectedRowIds.length === 0) {
       toast({
@@ -181,7 +193,28 @@ export default function LogNonLectureDialog({
   const topics: NonLectureTopic[] = assignment?.template?.topics || []
   const selectedTopic = topics.find((tp) => String(tp.id) === selectedTopicId)
   const topicRows = selectedTopic?.rows || []
-  const coveredBefore = assignment?.covered_row_ids || []
+
+  // Batches this plan is conducted in. A row ticked for one batch stays open for the others.
+  const batchOptions = Array.from(
+    new Map(
+      [...(assignment?.batches || []), ...(batchSettings?.batches || [])]
+        .map((b) => String(b).trim())
+        .filter(Boolean)
+        .map((b) => [b.toLowerCase(), b] as [string, string])
+    ).values()
+  )
+  const wholeClass = batchName.trim() === "" || batchName.trim().toLowerCase() === "all"
+  const coveredByBatch = assignment?.covered_by_batch || {}
+  const coveredBefore: number[] = wholeClass
+    ? assignment?.covered_row_ids || []
+    : Object.entries(coveredByBatch).find(([b]) => b.toLowerCase() === batchName.trim().toLowerCase())?.[1] || []
+  /** batches that have already had a row, and those still pending */
+  const batchesOfRow = (rowId: number | undefined) => {
+    const names = Object.keys(coveredByBatch)
+    if (rowId === undefined || names.length === 0) return null
+    const done = names.filter((b) => (coveredByBatch[b] || []).includes(rowId))
+    return { done, pending: names.filter((b) => !done.includes(b)) }
+  }
   const selectedRows = topicRows.filter((r) => r.id !== undefined && selectedRowIds.includes(r.id))
 
   const toggleRow = (id: number, checked: boolean) => {
@@ -271,12 +304,36 @@ export default function LogNonLectureDialog({
                   <Users className="h-3.5 w-3.5 text-indigo-500" />
                   Batch / Group
                 </Label>
-                <Input
-                  value={batchName}
-                  onChange={(e) => setBatchName(e.target.value)}
-                  placeholder="e.g. Batch A, Ward 2"
-                  className="h-9 text-xs"
-                />
+                {batchOptions.length > 0 ? (
+                  <Select
+                    value={batchName.trim() === "" ? undefined : wholeClass ? "__all__" : batchOptions.find((b) => b.toLowerCase() === batchName.trim().toLowerCase()) || batchName}
+                    onValueChange={(v) => {
+                      setBatchName(v === "__all__" ? "All" : v)
+                      setSelectedRowIds([])
+                    }}
+                  >
+                    <SelectTrigger className="h-9 text-xs">
+                      <SelectValue placeholder="Select batch" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {batchOptions.map((b) => (
+                        <SelectItem key={b} value={b} className="text-xs">
+                          {b}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value="__all__" className="text-xs">
+                        Whole class (all batches together)
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
+                    value={batchName}
+                    onChange={(e) => setBatchName(e.target.value)}
+                    placeholder="e.g. Batch A, Ward 2"
+                    className="h-9 text-xs"
+                  />
+                )}
               </div>
             </div>
 
@@ -307,7 +364,7 @@ export default function LogNonLectureDialog({
             {topicRows.length > 0 && (
               <div className="space-y-1">
                 <Label className="text-xs font-semibold text-gray-700">
-                  Syllabus covered today ({topicRows.filter((r) => r.id !== undefined && coveredBefore.includes(r.id)).length}/{topicRows.length} done earlier)
+                  Syllabus covered today ({topicRows.filter((r) => r.id !== undefined && coveredBefore.includes(r.id)).length}/{topicRows.length} done earlier{!wholeClass ? ` for ${batchName.trim()}` : ""})
                 </Label>
                 <div className="max-h-56 overflow-y-auto rounded-lg border divide-y">
                   {topicRows.map((r, i) => {
@@ -326,6 +383,16 @@ export default function LogNonLectureDialog({
                           <span className="block text-[10px] text-gray-400">
                             {[r.miller, r.bloom, r.priority, r.tl_mm].filter(Boolean).join(" • ")}
                           </span>
+                          {(() => {
+                            const status = batchesOfRow(r.id)
+                            if (!status || status.done.length === 0) return null
+                            return (
+                              <span className="block text-[10px] text-emerald-700">
+                                Done: {status.done.join(", ")}
+                                {status.pending.length > 0 && <span className="text-amber-600"> • Pending: {status.pending.join(", ")}</span>}
+                              </span>
+                            )
+                          })()}
                         </span>
                         {done && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />}
                       </label>

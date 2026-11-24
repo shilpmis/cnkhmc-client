@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { Fragment, useState, useMemo } from "react";
 import { useCan } from "@/permissions/useCan";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -57,6 +57,10 @@ export default function DeadStockRegister() {
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDeptFilter, setSelectedDeptFilter] = useState<string>("ALL");
+  // Date filter, on the purchase date: a ready range, or a custom From / To
+  const [dateFilter, setDateFilter] = useState<string>("ALL");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
 
   // Modal States
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -216,9 +220,34 @@ export default function DeadStockRegister() {
     return Array.from(map.values()).filter((item) => item.quantity > 0);
   };
 
+  const dateRange = useMemo((): { from: string; to: string } | null => {
+    const iso = (d: Date) => {
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${d.getFullYear()}-${m}-${day}`;
+    };
+    const now = new Date();
+    if (dateFilter === "TODAY") return { from: iso(now), to: iso(now) };
+    if (dateFilter === "7D") return { from: iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6)), to: iso(now) };
+    if (dateFilter === "30D") return { from: iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29)), to: iso(now) };
+    if (dateFilter === "THIS_MONTH") return { from: iso(new Date(now.getFullYear(), now.getMonth(), 1)), to: iso(new Date(now.getFullYear(), now.getMonth() + 1, 0)) };
+    if (dateFilter === "LAST_MONTH") return { from: iso(new Date(now.getFullYear(), now.getMonth() - 1, 1)), to: iso(new Date(now.getFullYear(), now.getMonth(), 0)) };
+    if (dateFilter === "CUSTOM") return { from: customFrom, to: customTo };
+    return null;
+  }, [dateFilter, customFrom, customTo]);
+
   // Filtered Dead Stocks
   const filteredStocks = useMemo(() => {
     return deadStocks.filter((stock) => {
+      if (dateRange && (dateRange.from || dateRange.to)) {
+        const raw = (stock as any).purchaseDate ?? (stock as any).purchase_date;
+        const day = raw ? String(raw).slice(0, 10) : "";
+        // an item with no purchase date cannot be placed in a date range
+        if (!day) return false;
+        if (dateRange.from && day < dateRange.from) return false;
+        if (dateRange.to && day > dateRange.to) return false;
+      }
+
       const q = searchQuery.toLowerCase().trim();
       const matchesSearch =
         !q ||
@@ -252,7 +281,35 @@ export default function DeadStockRegister() {
 
       return netDeptQty > 0 || hasDeptTxn;
     });
-  }, [deadStocks, searchQuery, selectedDeptFilter]);
+  }, [deadStocks, searchQuery, selectedDeptFilter, dateRange]);
+
+  // Date wise: the register is grouped by purchase date, newest date first (or oldest first).
+  // Items bought on the same day stay in the order they were entered; items with no date go last.
+  const [dateOrder, setDateOrder] = useState<"desc" | "asc">("desc");
+  const groupedStocks = useMemo(() => {
+    const dateKey = (stock: DeadStock) => {
+      const raw = (stock as any).purchaseDate ?? (stock as any).purchase_date;
+      const text = raw ? String(raw).slice(0, 10) : "";
+      return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
+    };
+    const groups = new Map<string, DeadStock[]>();
+    filteredStocks.forEach((stock) => {
+      const key = dateKey(stock);
+      groups.set(key, [...(groups.get(key) ?? []), stock]);
+    });
+    const label = (key: string) =>
+      key
+        ? new Date(key + "T00:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric" })
+        : "No purchase date";
+    const keys = [...groups.keys()].filter(Boolean).sort();
+    if (dateOrder === "desc") keys.reverse();
+    if (groups.has("")) keys.push("");
+    return keys.map((key) => ({
+      key: key || "none",
+      label: label(key),
+      stocks: [...groups.get(key)!].sort((a, b) => a.id - b.id),
+    }));
+  }, [filteredStocks, dateOrder]);
 
   // Overall KPI Statistics
   const stats = useMemo(() => {
@@ -382,6 +439,61 @@ export default function DeadStockRegister() {
             />
           </div>
 
+          {/* Date Filter */}
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value)}
+              className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700 shadow-sm focus:outline-none"
+              aria-label="Filter by purchase date"
+            >
+              <option value="ALL">All Dates</option>
+              <option value="TODAY">Today</option>
+              <option value="7D">Last 7 days</option>
+              <option value="30D">Last 30 days</option>
+              <option value="THIS_MONTH">This month</option>
+              <option value="LAST_MONTH">Last month</option>
+              <option value="CUSTOM">Custom range…</option>
+            </select>
+            {dateFilter === "CUSTOM" && (
+              <>
+                <label className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
+                  From
+                  <Input
+                    type="date"
+                    value={customFrom}
+                    max={customTo || undefined}
+                    onChange={(e) => setCustomFrom(e.target.value)}
+                    className="h-11 w-40 rounded-xl border-slate-200 text-sm font-medium"
+                  />
+                </label>
+                <label className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
+                  To
+                  <Input
+                    type="date"
+                    value={customTo}
+                    min={customFrom || undefined}
+                    onChange={(e) => setCustomTo(e.target.value)}
+                    className="h-11 w-40 rounded-xl border-slate-200 text-sm font-medium"
+                  />
+                </label>
+              </>
+            )}
+            {dateFilter !== "ALL" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDateFilter("ALL");
+                  setCustomFrom("");
+                  setCustomTo("");
+                }}
+                className="h-11 rounded-xl px-3 text-xs font-bold text-slate-500 hover:bg-slate-100"
+              >
+                Clear dates
+              </button>
+            )}
+          </div>
+
           {/* Department Filter */}
           <div className="flex items-center gap-2">
             <Filter className="h-4 w-4 text-slate-400 hidden sm:inline-block" />
@@ -420,6 +532,20 @@ export default function DeadStockRegister() {
         </div>
       </div>
 
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-medium text-slate-500">
+          Shown date wise, by purchase date ({groupedStocks.length} {groupedStocks.length === 1 ? "date" : "dates"}, {filteredStocks.length} {filteredStocks.length === 1 ? "item" : "items"})
+        </p>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setDateOrder((o) => (o === "desc" ? "asc" : "desc"))}
+          className="h-9 rounded-xl text-xs font-bold"
+        >
+          {dateOrder === "desc" ? "Newest date first" : "Oldest date first"}
+        </Button>
+      </div>
+
       {/* Main Register Table View */}
       {viewMode === 'table' ? (
         <Card className="border-none shadow-xl shadow-slate-200/50 rounded-2xl overflow-hidden bg-white">
@@ -446,7 +572,17 @@ export default function DeadStockRegister() {
                     </td>
                   </tr>
                 ) : (
-                  filteredStocks.map((stock, idx) => {
+                  groupedStocks.map((group) => (
+                  <Fragment key={group.key}>
+                    <tr className="bg-slate-100">
+                      <td colSpan={9} className="px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                        {group.label}
+                        <span className="ml-2 font-semibold normal-case tracking-normal text-slate-400">
+                          {group.stocks.length} {group.stocks.length === 1 ? "item" : "items"}
+                        </span>
+                      </td>
+                    </tr>
+                  {group.stocks.map((stock) => {
                     const isFullyIssued = stock.availableQuantity === 0;
                     const isPartiallyIssued = stock.availableQuantity > 0 && stock.availableQuantity < stock.totalQuantity;
                     const deptAllocations = getStockDeptAllocations(stock);
@@ -564,7 +700,9 @@ export default function DeadStockRegister() {
                         </td>
                       </tr>
                     );
-                  })
+                  })}
+                  </Fragment>
+                  ))
                 )}
               </tbody>
             </table>
@@ -574,7 +712,15 @@ export default function DeadStockRegister() {
         /* Cards Grid View */
         <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
           <AnimatePresence>
-            {filteredStocks.map((stock) => (
+            {groupedStocks.flatMap((group) => [
+              <div key={"head-" + group.key} className="col-span-full flex items-center gap-3 pt-2">
+                <span className="text-sm font-extrabold uppercase tracking-wider text-slate-600">{group.label}</span>
+                <span className="text-xs font-semibold text-slate-400">
+                  {group.stocks.length} {group.stocks.length === 1 ? "item" : "items"}
+                </span>
+                <div className="h-px flex-1 bg-slate-200" />
+              </div>,
+              ...group.stocks.map((stock) => (
               <motion.div
                 key={stock.id}
                 initial={{ opacity: 0, scale: 0.95 }}
@@ -675,7 +821,8 @@ export default function DeadStockRegister() {
                   </CardContent>
                 </Card>
               </motion.div>
-            ))}
+              )),
+            ])}
           </AnimatePresence>
         </div>
       )}

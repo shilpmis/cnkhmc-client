@@ -34,14 +34,14 @@ type HeadKey =
 
 /** The heads of the Non-Lecture Lesson Plan sheet, in sheet order */
 const HEADS: { key: HeadKey; label: string; width: string; options?: string[] }[] = [
-  { key: "sl_no", label: "Sl. No.", width: "w-14" },
-  { key: "competency", label: "Competency", width: "w-40" },
-  { key: "miller", label: "Miller's Level", width: "w-28", options: ["Knows", "Knows how", "Shows", "Shows how", "Does"] },
-  { key: "content", label: "Content", width: "w-56" },
-  { key: "outcome", label: "SLO / Outcome", width: "w-48" },
-  { key: "bloom", label: "Bloom's Domain / Guilbert's Level", width: "w-36", options: ["Cognitive", "Affective", "Psychomotor"] },
+  { key: "sl_no", label: "Sl. No", width: "w-14" },
+  { key: "competency", label: "Domain of Competency", width: "w-40" },
+  { key: "content", label: "Subject Area", width: "w-56" },
+  { key: "miller", label: "Millers Level", width: "w-28", options: ["Knows", "Knows how", "Shows", "Shows how", "Does"] },
+  { key: "outcome", label: "SLO", width: "w-48" },
+  { key: "bloom", label: "Blooms Domain/ Guilbert's Level", width: "w-36", options: ["Cognitive", "Affective", "Psychomotor"] },
   { key: "priority", label: "Priority", width: "w-28", options: ["Must know", "Desirable", "Nice to know"] },
-  { key: "tl_mm", label: "T-L Methods / Media", width: "w-40" },
+  { key: "tl_mm", label: "T-L Methods", width: "w-40" },
   { key: "assessment", label: "Formative Assessment", width: "w-40" },
   { key: "integration", label: "Integration", width: "w-36" },
 ]
@@ -325,6 +325,8 @@ function PlanEditorBody({ templateId, onSaved, onDirtyChange }: BodyProps) {
             <span className="text-[11px] text-gray-500">
               {topic.rows_covered ?? 0}/{topic.rows.length} rows covered
               {topic.logged_hours ? ` • ${topic.logged_hours} hrs logged` : ""}
+              {(topic.batch_progress || []).length > 0 &&
+                ` • ${(topic.batch_progress || []).map((b) => `${b.batch} ${b.hours}h`).join(", ")}`}
             </span>
             <details className="relative text-xs">
               <summary className="cursor-pointer rounded-md border bg-white px-2 py-1 font-medium text-indigo-700">
@@ -363,6 +365,19 @@ function PlanEditorBody({ templateId, onSaved, onDirtyChange }: BodyProps) {
                     <Badge className="bg-emerald-100 text-emerald-700 text-[10px]">Covered</Badge>
                   ) : (
                     <span className="text-[11px] text-gray-400">Pending</span>
+                  )}
+                  {(row.batch_status || []).length > 0 && (
+                    <span className="flex flex-wrap items-center gap-1">
+                      {(row.batch_status || []).map((b) => (
+                        <Badge
+                          key={b.batch}
+                          title={b.dates.length ? `Taught on ${b.dates.join(", ")}` : "Not taught yet"}
+                          className={`text-[10px] ${b.covered ? "bg-emerald-100 text-emerald-700" : "bg-amber-50 text-amber-700"}`}
+                        >
+                          {b.batch}: {b.covered ? b.dates[b.dates.length - 1] : "pending"}
+                        </Badge>
+                      ))}
+                    </span>
                   )}
                   <div className="ml-auto flex items-center gap-3">
                     <label className="flex items-center gap-1.5 text-xs text-gray-600">

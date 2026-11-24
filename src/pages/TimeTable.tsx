@@ -25,6 +25,7 @@ import TimetableWeekView from "@/components/TimeTable/TimetableWeekView"
 import DayConfigurationView from "@/components/TimeTable/DayConfigurationView"
 import TimetableHistoryDialog from "@/components/TimeTable/TimetableHistoryDialog"
 import TimetableTerms from "@/components/TimeTable/TimetableTerms"
+import { useCan } from "@/permissions/useCan"
 import { format } from "date-fns"
 import {
   Dialog,
@@ -47,6 +48,10 @@ export default function TimetableManagement() {
 
 function TimetableManagementContent() {
   const { t } = useTranslation()
+  // Editing needs the Timetable "update" permission (the admin, principal and clerk roles have it).
+  // A user with only a read-only Timetable permission template can look, but not change anything.
+  const { can } = useCan()
+  const canEdit = can("update", "Timetable")
   const { toast } = useToast()
   const currentAcademicSession = useAcademicSession()
   const academicClasses = useAppSelector(selectAcademicClasses)
@@ -412,21 +417,25 @@ function TimetableManagementContent() {
                   </div>
 
                   <div className="flex items-center space-x-2 flex-wrap gap-y-2">
-                    <Button
-                      variant="outline"
-                      onClick={() => setIsHistoryDialogOpen(true)}
-                      className="gap-1.5 border-primary/40 text-primary hover:bg-primary/10"
-                    >
-                      <History className="h-4 w-4" />
-                      {t("history_validity") || "History & Validity"}
-                    </Button>
+                    {canEdit && (
+                      <Button
+                        variant="outline"
+                        onClick={() => setIsHistoryDialogOpen(true)}
+                        className="gap-1.5 border-primary/40 text-primary hover:bg-primary/10"
+                      >
+                        <History className="h-4 w-4" />
+                        {t("history_validity") || "History & Validity"}
+                      </Button>
+                    )}
 
                     {!hasPeriodConfig ? (
                       <>
-                        <Button variant="outline" onClick={() => setActiveTab("timetable_setup")}>
-                          <Edit className="h-4 w-4 mr-2" />
-                          {t("create_manually")}
-                        </Button>
+                        {canEdit && (
+                          <Button variant="outline" onClick={() => setActiveTab("timetable_setup")}>
+                            <Edit className="h-4 w-4 mr-2" />
+                            {t("create_manually")}
+                          </Button>
+                        )}
                       </>
                     ) : (
                       <>
@@ -443,7 +452,7 @@ function TimetableManagementContent() {
                           )}
                           {t("export_pdf") || "Export PDF"}
                         </Button>
-                        {!termMode && (
+                        {!termMode && canEdit && (
                         <Button
                           variant="outline"
                           onClick={() => setIsDeleteConfirmOpen(true)}
@@ -470,6 +479,7 @@ function TimetableManagementContent() {
                 academicSessionId={currentAcademicSession.id}
                 selectedTermId={selectedTermId}
                 onSelectTerm={setSelectedTermId}
+                readOnly={!canEdit}
               />
 
               {/* Delete Confirmation Dialog */}
@@ -525,6 +535,7 @@ function TimetableManagementContent() {
                           <Settings className="h-4 w-4" />
                           <span>{t("day_configuration")}</span>
                         </TabsTrigger>
+                        {canEdit && (
                         <TabsTrigger
                           value="timetable_setup"
                           className="flex items-center space-x-2 px-6 py-3 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 data-[state=active]:border-b-2 data-[state=active]:border-blue-600"
@@ -532,6 +543,7 @@ function TimetableManagementContent() {
                           <Edit className="h-4 w-4" />
                           <span>{t("timetable_setup")}</span>
                         </TabsTrigger>
+                        )}
                         <TabsTrigger
                           value="day_view"
                           className="flex items-center space-x-2 px-6 py-3 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 data-[state=active]:border-b-2 data-[state=active]:border-blue-600"
@@ -596,6 +608,7 @@ function TimetableManagementContent() {
                         )}
                       </TabsContent>
 
+                      {canEdit && (
                       <TabsContent value="timetable_setup" className="mt-0">
                           <TimetableWeekEditor
                             timetableConfig={timetableConfig!}
@@ -607,6 +620,7 @@ function TimetableManagementContent() {
                             }}
                           />
                       </TabsContent>
+                      )}
 
                       <TabsContent value="day_view" className="mt-0">
                         {currentDayConfig ? (
@@ -614,7 +628,7 @@ function TimetableManagementContent() {
                             dayConfig={currentDayConfig}
                             divisionId={Number(selectedDivision)}
                             timetableConfig={timetableConfig!}
-                            onEdit={() => setActiveTab("timetable_setup")}
+                            onEdit={canEdit ? () => setActiveTab("timetable_setup") : undefined}
                           />
                         ) : (
                           <div className="text-center py-8">
@@ -643,10 +657,12 @@ function TimetableManagementContent() {
                             <p className="text-gray-600 mb-4">
                               {t("create_a_timetable_first_to_view_the_weekly_schedule")}
                             </p>
-                            <Button onClick={() => setActiveTab("timetable_setup")}>
-                              <Edit className="h-4 w-4 mr-2" />
-                              {t("create_timetable")}
-                            </Button>
+                            {canEdit && (
+                              <Button onClick={() => setActiveTab("timetable_setup")}>
+                                <Edit className="h-4 w-4 mr-2" />
+                                {t("create_timetable")}
+                              </Button>
+                            )}
                           </div>
                         )}
                       </TabsContent>

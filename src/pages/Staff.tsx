@@ -271,6 +271,12 @@ export const Staff: React.FC = () => {
 
   // Filters
   const [searchValue, setSearchValue] = useState<string>("")
+  // The search text is sent to the server (so it covers every page); wait for a pause in typing first
+  const [debouncedSearch, setDebouncedSearch] = useState<string>("")
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchValue.trim()), 400)
+    return () => clearTimeout(timer)
+  }, [searchValue])
   const [statusValue, setStatusValue] = useState<string>("All")
   const [genderValue, setGenderValue] = useState<string>("All")
   const [designationValue, setDesignationValue] = useState<string>("All")
@@ -432,6 +438,9 @@ export const Staff: React.FC = () => {
         academic_sessions: CurrentAcademicSessionForSchool!.id,
         page: 1,
         status_filter: staffStatusFilter,
+        search: debouncedSearch || undefined,
+        gender: genderValue !== "All" ? genderValue : undefined,
+        designation: designationValue !== "All" ? designationValue : undefined,
       }).then((response) => {
         if (response.data) {
           setCurrentDisplayDataForTeachers({
@@ -445,6 +454,9 @@ export const Staff: React.FC = () => {
         academic_sessions: CurrentAcademicSessionForSchool!.id,
         page: 1,
         status_filter: staffStatusFilter,
+        search: debouncedSearch || undefined,
+        gender: genderValue !== "All" ? genderValue : undefined,
+        designation: designationValue !== "All" ? designationValue : undefined,
       }).then((response) => {
         if (response.data) {
           setCurrentDisplayDataForHospitalStaff({
@@ -458,6 +470,9 @@ export const Staff: React.FC = () => {
         academic_sessions: CurrentAcademicSessionForSchool!.id,
         page: 1,
         status_filter: staffStatusFilter,
+        search: debouncedSearch || undefined,
+        gender: genderValue !== "All" ? genderValue : undefined,
+        designation: designationValue !== "All" ? designationValue : undefined,
       }).then((response) => {
         if (response.data) {
           setCurrentDisplayDataForOtherStaff({
@@ -467,7 +482,8 @@ export const Staff: React.FC = () => {
         }
       })
     }
-  }, [activeTab, CurrentAcademicSessionForSchool, staffStatusFilter])
+    setCurrentPage(1)
+  }, [activeTab, CurrentAcademicSessionForSchool, staffStatusFilter, debouncedSearch, genderValue, designationValue])
 
   useEffect(() => {
     if (teachingStaff) {
@@ -574,37 +590,22 @@ export const Staff: React.FC = () => {
           : currentDisplayDataForOtherStaff?.satff ?? []
 
     return list.filter((staff) => {
-      const fullName = `${staff.first_name ?? ""} ${staff.last_name ?? ""}`.toLowerCase()
-      const phone = (staff as any).phone_number ?? ""
-      const matchesSearch =
-        !searchValue ||
-        fullName.includes(searchValue.toLowerCase()) ||
-        phone.toString().includes(searchValue.toLowerCase())
-
       const status = (staff as any).employment_status ?? "Active"
       const matchesStatus = statusValue === "All" || status === statusValue
 
-      const gender = (staff as any).gender ?? ""
-      const matchesGender = genderValue === "All" || gender === genderValue
-
-      const role = (staff as any).role ?? ""
-      const matchesDesignation = designationValue === "All" || role === designationValue
-
-      return matchesSearch && matchesStatus && matchesGender && matchesDesignation
+      return matchesStatus
     })
   }, [
     activeTab,
     currentDisplayDataForTeachers,
     currentDisplayDataForOtherStaff,
     currentDisplayDataForHospitalStaff,
-    searchValue,
     statusValue,
-    genderValue,
-    designationValue,
   ])
 
   const handleClearFilters = () => {
     setSearchValue("")
+    setDebouncedSearch("")
     setStatusValue("All")
     setGenderValue("All")
     setDesignationValue("All")
@@ -902,6 +903,9 @@ export const Staff: React.FC = () => {
           academic_sessions: CurrentAcademicSessionForSchool!.id,
           page,
           status_filter: staffStatusFilter,
+        search: debouncedSearch || undefined,
+        gender: genderValue !== "All" ? genderValue : undefined,
+        designation: designationValue !== "All" ? designationValue : undefined,
         })
         if (response.data) {
           setCurrentDisplayDataForTeachers({
@@ -914,6 +918,9 @@ export const Staff: React.FC = () => {
           academic_sessions: CurrentAcademicSessionForSchool!.id,
           page,
           status_filter: staffStatusFilter,
+        search: debouncedSearch || undefined,
+        gender: genderValue !== "All" ? genderValue : undefined,
+        designation: designationValue !== "All" ? designationValue : undefined,
         })
         if (response.data) {
           setCurrentDisplayDataForHospitalStaff({
@@ -926,6 +933,9 @@ export const Staff: React.FC = () => {
           academic_sessions: CurrentAcademicSessionForSchool!.id,
           page,
           status_filter: staffStatusFilter,
+        search: debouncedSearch || undefined,
+        gender: genderValue !== "All" ? genderValue : undefined,
+        designation: designationValue !== "All" ? designationValue : undefined,
         })
         if (response.data) {
           setCurrentDisplayDataForOtherStaff({
@@ -1730,6 +1740,9 @@ export const Staff: React.FC = () => {
                       academic_sessions: CurrentAcademicSessionForSchool.id,
                       page: 1,
                       status_filter: staffStatusFilter,
+        search: debouncedSearch || undefined,
+        gender: genderValue !== "All" ? genderValue : undefined,
+        designation: designationValue !== "All" ? designationValue : undefined,
                     }).then((res) => {
                       if (res.data) setCurrentDisplayDataForTeachers({ satff: res.data.data, meta: res.data.meta })
                     })
@@ -1737,6 +1750,9 @@ export const Staff: React.FC = () => {
                       academic_sessions: CurrentAcademicSessionForSchool.id,
                       page: 1,
                       status_filter: staffStatusFilter,
+        search: debouncedSearch || undefined,
+        gender: genderValue !== "All" ? genderValue : undefined,
+        designation: designationValue !== "All" ? designationValue : undefined,
                     }).then((res) => {
                       if (res.data) setCurrentDisplayDataForOtherStaff({ satff: res.data.data, meta: res.data.meta })
                     })

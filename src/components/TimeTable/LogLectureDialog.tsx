@@ -64,6 +64,7 @@ export default function LogLectureDialog({ isOpen, onOpenChange, period, subject
             ...sub,
             topicName: topic.name,
             topicId: topic.id,
+            batchProgress: topic.batchProgress || topic.batch_progress || [],
             assignedStaffIds: sub.assignedStaffIds || sub.assigned_staff_ids || topic.assignedStaffIds || topic.assigned_staff_ids
           })
         })
@@ -74,6 +75,7 @@ export default function LogLectureDialog({ isOpen, onOpenChange, period, subject
           name: topic.name,
           topicName: topic.name,
           topicId: topic.id,
+          batchProgress: topic.batchProgress || topic.batch_progress || [],
           code: "-",
           competency: "-",
           outcome: "-",
@@ -293,6 +295,7 @@ export default function LogLectureDialog({ isOpen, onOpenChange, period, subject
             {period && (
               <span className="font-medium text-gray-700">
                 {propSubjectName || period.period_config_subject?.subject?.name || "Subject"} - Period {period.period_order}
+                {(lessonPlan?.batchName || period.batch_name) ? ` - ${lessonPlan?.batchName || period.batch_name}` : ""}
               </span>
             )}
           </DialogDescription>
@@ -364,7 +367,13 @@ export default function LogLectureDialog({ isOpen, onOpenChange, period, subject
                                 {isCompleted && (
                                   <Badge className="bg-green-100 text-green-800 border-green-200 hover:bg-green-100 text-[9px] px-1.5 py-0 h-4">
                                     {t("completed")}
+                                    {lessonPlan?.batchName ? ` (${lessonPlan.batchName})` : ""}
                                   </Badge>
+                                )}
+                                {(item.batchProgress || []).filter((b: any) => !b.done).length > 0 && (item.batchProgress || []).some((b: any) => b.done) && (
+                                  <span className="text-[9px] text-amber-600">
+                                    Pending: {(item.batchProgress || []).filter((b: any) => !b.done).map((b: any) => b.batch).join(", ")}
+                                  </span>
                                 )}
                               </div>
                             </TableCell>

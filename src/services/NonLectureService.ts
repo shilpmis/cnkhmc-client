@@ -26,6 +26,9 @@ export interface NonLecturePlanRowData {
   // added when the plan is read back
   covered_count?: number;
   covered_batches?: string[];
+  /** which batches have had this row, and on which dates */
+  batch_status?: { batch: string; covered: boolean; dates: string[] }[];
+  fully_covered?: boolean;
   last_covered_on?: string | null;
 }
 
@@ -52,6 +55,8 @@ export interface NonLecturePlanTopicData {
   required_hours?: number;
   logged_hours?: number;
   is_completed?: boolean;
+  /** hours each batch has had of this topic */
+  batch_progress?: { batch: string; hours: number }[];
   rows_total?: number;
   rows_covered?: number;
   percent?: number;
@@ -74,6 +79,7 @@ export interface NonLecturePlanView {
     teachers: string[];
   };
   topics: NonLecturePlanTopicData[];
+  batches?: string[];
   summary: {
     topics: number;
     topics_completed: number;
@@ -106,6 +112,9 @@ export interface NonLectureAssignment {
   completion_percentage?: number;
   logged_sessions_count?: number;
   covered_row_ids?: number[];
+  /** batches the plan is conducted in, and the rows each has covered */
+  batches?: string[];
+  covered_by_batch?: Record<string, number[]>;
   rows_total?: number;
   rows_covered?: number;
   logs?: NonLectureLogEntry[];

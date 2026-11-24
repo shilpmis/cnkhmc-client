@@ -63,11 +63,14 @@ export const StaffApi = createApi({
     }),
     getTeachingStaff: builder.query<
       { data: StaffType[]; meta: PageMeta },
-      { academic_sessions: number; page?: number; status_filter?: string }
+      { academic_sessions: number; page?: number; status_filter?: string; search?: string; gender?: string; designation?: string }
     >({
-      query: ({ academic_sessions, page = 1, status_filter }) => {
+      query: ({ academic_sessions, page = 1, status_filter, search, gender, designation }) => {
         let url = `staff?page=${page}&type=${"teaching"}&academic_sessions=${academic_sessions}`
         if (status_filter) url += `&status_filter=${status_filter}`
+        if (search) url += `&search=${encodeURIComponent(search)}`
+        if (gender) url += `&gender=${encodeURIComponent(gender)}`
+        if (designation) url += `&designation=${encodeURIComponent(designation)}`
         return { url, method: "GET" }
       },
     }),
@@ -77,17 +80,23 @@ export const StaffApi = createApi({
         method: "GET",
       }),
     }),
-    getOtherStaff: builder.query<{ data: StaffType[]; meta: PageMeta }, { academic_sessions: number; page?: number; status_filter?: string }>({
-      query: ({ academic_sessions, page = 1, status_filter }) => {
+    getOtherStaff: builder.query<{ data: StaffType[]; meta: PageMeta }, { academic_sessions: number; page?: number; status_filter?: string; search?: string; gender?: string; designation?: string }>({
+      query: ({ academic_sessions, page = 1, status_filter, search, gender, designation }) => {
         let url = `staff?page=${page}&type=${"other"}&academic_sessions=${academic_sessions}`
         if (status_filter) url += `&status_filter=${status_filter}`
+        if (search) url += `&search=${encodeURIComponent(search)}`
+        if (gender) url += `&gender=${encodeURIComponent(gender)}`
+        if (designation) url += `&designation=${encodeURIComponent(designation)}`
         return { url, method: "GET" }
       },
     }),
-    getHospitalStaff: builder.query<{ data: StaffType[]; meta: PageMeta }, { academic_sessions: number; page?: number; status_filter?: string }>({
-      query: ({ academic_sessions, page = 1, status_filter }) => {
+    getHospitalStaff: builder.query<{ data: StaffType[]; meta: PageMeta }, { academic_sessions: number; page?: number; status_filter?: string; search?: string; gender?: string; designation?: string }>({
+      query: ({ academic_sessions, page = 1, status_filter, search, gender, designation }) => {
         let url = `staff?page=${page}&type=${"hospital"}&academic_sessions=${academic_sessions}`
         if (status_filter) url += `&status_filter=${status_filter}`
+        if (search) url += `&search=${encodeURIComponent(search)}`
+        if (gender) url += `&gender=${encodeURIComponent(gender)}`
+        if (designation) url += `&designation=${encodeURIComponent(designation)}`
         return { url, method: "GET" }
       },
     }),

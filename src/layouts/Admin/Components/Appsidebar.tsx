@@ -30,7 +30,6 @@ import {
   Briefcase,
   Building2,
   LayoutDashboard,
-  MessageSquare,
   Package,
   KeyRound,
   BookOpen,
@@ -52,30 +51,28 @@ interface SidebarItem {
   icon: any
   requiredRole?: UserRole
   requiredPermission?: Permission | Permission[]
+  /** Roles that never see this item in the menu, even if they hold the permission */
+  hiddenForRoles?: UserRole[]
 }
 
 const SideBarItems: SidebarItem[] = [
-  { title: "messaging", url: "/d/chat", icon: MessageSquare, requiredPermission: Permission.VIEW_DASHBOARD },
   { title: "teacher_dashboard", url: "/d/teacher/dashboard", icon: LayoutDashboard, requiredRole: UserRole.SCHOOL_TEACHER },
   { title: "daily_diary", url: "/d/teacher/logs", icon: ClipboardList, requiredPermission: Permission.MARK_ATTENDANCE },
-  { title: "student", url: "/d/students", icon: Users, requiredPermission: Permission.MANAGE_STUDENTS },
+  {
+    title: "student",
+    url: "/d/students",
+    icon: Users,
+    requiredPermission: Permission.MANAGE_STUDENTS,
+    // individual staff logins (teachers, faculty, HODs) do not get the Student menu
+    hiddenForRoles: [UserRole.SCHOOL_TEACHER, UserRole.FACULTY, UserRole.HOD],
+  },
   { title: "staff", url: "/d/staff", icon: UserCheck, requiredPermission: Permission.MANAGE_STAFF },
   { title: "subjects", url: "/d/subjects", icon: FileText, requiredPermission: Permission.MANAGE_SUBJECTS },
   { title: "academic_calendar", url: "/d/calendar", icon: Calendar, requiredPermission: Permission.VIEW_DASHBOARD },
   { title: "my_leaves", url: "/d/leave-applications", icon: Bed, requiredPermission: Permission.MARK_LEAVES },
   { title: "leave_management", url: "/d/leaves", icon: Bed, requiredPermission: Permission.MANAGE_LEAVES },
-  {
-    title: "attendance_management",
-    url: "/d/attendance",
-    icon: ClipboardList,
-    requiredPermission: Permission.MANAGE_ATTENDANCE,
-  },
-  {
-    title: "attendance",
-    url: "/d/mark-attendance",
-    icon: ClipboardList,
-    requiredPermission: Permission.MARK_ATTENDANCE,
-  },
+  // "attendance_management" (/d/attendance) and "attendance" (/d/mark-attendance) are hidden from the menu;
+  // their pages and routes still exist
   {
     title: "lecture_attendance",
     url: "/d/lecture-attendance",
@@ -131,14 +128,6 @@ export default function AppSidebar({ isCollapsed }: AppSidebarProps) {
   const location = useLocation()
   const schoolState = useAppSelector(selectCurrentSchool)
   const [isPayrollExpanded, setIsPayrollExpanded] = useState(false)
-
-  // Listen for unread chat message count
-  const [chatUnreadCount, setChatUnreadCount] = useState(0)
-  useEffect(() => {
-    const handler = (e: Event) => setChatUnreadCount((e as CustomEvent).detail)
-    window.addEventListener('chat:unread-count-change', handler)
-    return () => window.removeEventListener('chat:unread-count-change', handler)
-  }, [])
 
   // Function to check if a menu item is active
   const isActive = (url: string) => {
@@ -209,6 +198,7 @@ export default function AppSidebar({ isCollapsed }: AppSidebarProps) {
           <SidebarGroupContent>
             <SidebarMenu>
               {SideBarItems.map((item) => {
+                if (item.hiddenForRoles?.some((role) => hasRole(role))) return null
                 if (hasRole(UserRole.SUPER_ADMIN) || hasRole(UserRole.DEVELOPER)) {
                   // Admin can see everything except maybe things that strictly require ORG_ADMIN if they aren't one.
                   // But usually SUPER_ADMIN should see everything.
@@ -239,9 +229,6 @@ export default function AppSidebar({ isCollapsed }: AppSidebarProps) {
                     <Link to={item.url}>
                         <item.icon className={cn("mr-2", active && "text-orange-700")} />
                         <span>{t(item.title)}</span>
-                        {item.url === "/d/chat" && chatUnreadCount > 0 && (
-                          <span className="ml-auto flex h-2 w-2 rounded-full bg-orange-500 animate-pulse" />
-                        )}
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

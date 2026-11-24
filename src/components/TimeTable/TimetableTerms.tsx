@@ -29,6 +29,8 @@ interface Props {
   /** The term whose timetable is shown and edited. */
   selectedTermId: number | null
   onSelectTerm: (termId: number | null) => void
+  /** View only: no configuring terms, no creating a term's timetable, no "make live". */
+  readOnly?: boolean
 }
 
 type TermRow = { name: string; start_date: string; end_date: string }
@@ -45,7 +47,7 @@ const show = (d: string) => {
  * Terms of the session for the selected class. Each term has its own timetable; picking a term loads that
  * timetable for editing, and from each term's start date it is the timetable everyone sees.
  */
-export default function TimetableTerms({ classId, divisionId, academicSessionId, selectedTermId, onSelectTerm }: Props) {
+export default function TimetableTerms({ classId, divisionId, academicSessionId, selectedTermId, onSelectTerm, readOnly = false }: Props) {
   const { toast } = useToast()
   const { data: terms = [], isFetching } = useGetAcademicTermsQuery(
     { class_id: classId, academic_session_id: academicSessionId, division_id: divisionId },
@@ -114,6 +116,11 @@ export default function TimetableTerms({ classId, divisionId, academicSessionId,
   // what is on this screen; other users keep seeing the timetable of today's term.
   const handleSelect = async (term: AcademicTerm) => {
     if (term.id === selectedTermId) return
+    // Viewing only: show a term that already has a timetable, never create one
+    if (readOnly) {
+      if (term.has_timetable) onSelectTerm(term.id)
+      return
+    }
     try {
       const res = await activateTerm({ division_id: divisionId, term_id: term.id }).unwrap()
       if (res?.created) {
@@ -164,16 +171,19 @@ export default function TimetableTerms({ classId, divisionId, academicSessionId,
           )}
           {(isFetching || isSwitching) && <Loader2 className="h-3.5 w-3.5 animate-spin text-gray-400" />}
         </div>
-        <Button variant="outline" size="sm" onClick={() => setOpen(true)} className="gap-1.5">
-          <Settings2 className="h-4 w-4" />
-          {terms.length > 0 ? "Edit Terms" : "Configure Terms"}
-        </Button>
+        {!readOnly && (
+          <Button variant="outline" size="sm" onClick={() => setOpen(true)} className="gap-1.5">
+            <Settings2 className="h-4 w-4" />
+            {terms.length > 0 ? "Edit Terms" : "Configure Terms"}
+          </Button>
+        )}
       </div>
 
       {terms.length === 0 ? (
         <p className="mt-2 text-xs text-gray-500">
-          No terms are configured for this class. Configure the terms (number of terms and their dates) to set a timetable
-          for each term; the syllabus hours are then checked across all terms.
+          {readOnly
+            ? "No terms are configured for this class."
+            : "No terms are configured for this class. Configure the terms (number of terms and their dates) to set a timetable for each term; the syllabus hours are then checked across all terms."}
         </p>
       ) : (
         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -192,7 +202,7 @@ export default function TimetableTerms({ classId, divisionId, academicSessionId,
                 <span className="text-sm font-semibold text-gray-900">{t.name}</span>
                 <span className="flex gap-1">
                   {t.is_current && <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Current</Badge>}
-                  {t.id === selectedTermId && <Badge variant="outline">Editing</Badge>}
+                  {t.id === selectedTermId && <Badge variant="outline">{readOnly ? "Viewing" : "Editing"}</Badge>}
                   {t.is_active && <Badge variant="outline" className="border-emerald-300 text-emerald-700">Live now</Badge>}
                 </span>
               </div>
@@ -203,7 +213,7 @@ export default function TimetableTerms({ classId, divisionId, academicSessionId,
                 {t.has_timetable ? <CheckCircle2 className="h-3.5 w-3.5" /> : null}
                 {t.has_timetable ? "Timetable configured" : "Timetable not configured"}
               </p>
-              {t.has_timetable && !t.is_active && (
+              {!readOnly && t.has_timetable && !t.is_active && (
                 <Button
                   variant="outline"
                   size="sm"

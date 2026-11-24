@@ -32,7 +32,7 @@ import {
   Sparkles,
 } from "lucide-react"
 import type { User, PolicyTemplate, PolicyRule } from "@/types/user"
-import { ACTIONS, ACTION_LABELS, MODULES } from "@/permissions/catalog"
+import { ACTIONS, ACTION_LABELS, MODULES, SUBJECT_ALIASES } from "@/permissions/catalog"
 import type { PageMeta } from "@/types/global"
 import { useAppSelector } from "@/redux/hooks/useAppSelector"
 import {
@@ -46,6 +46,7 @@ import {
   useUpdateOnBoardTeacherAsUserMutation,
   useFetchPoliciesQuery,
   useCreatePolicyMutation,
+  useUpdatePolicyMutation,
   useDeletePolicyMutation,
 } from "@/services/UserManagementService"
 import { useLazyGetAcademicClassesQuery } from "@/services/AcademicService"
@@ -107,6 +108,7 @@ export const UserManagement: React.FC = () => {
   // Permission Templates (Policies) hooks
   const { data: policiesList, isLoading: isLoadingPolicies, refetch: refetchPolicies } = useFetchPoliciesQuery()
   const [createPolicy, { isLoading: isCreatingPolicy }] = useCreatePolicyMutation()
+  const [updatePolicy, { isLoading: isUpdatingPolicy }] = useUpdatePolicyMutation()
   const [deletePolicy, { isLoading: isDeletingPolicy }] = useDeletePolicyMutation()
 
   // State
@@ -127,6 +129,8 @@ export const UserManagement: React.FC = () => {
   const [isStatusConfirmOpen, setIsStatusConfirmOpen] = useState(false)
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false)
   const [isCreatePolicyDialogOpen, setIsCreatePolicyDialogOpen] = useState(false)
+  // The template being edited; null while creating a new one
+  const [editingPolicyId, setEditingPolicyId] = useState<number | null>(null)
 
   // User Policy selection state
   const [selectedUserPolicyIds, setSelectedUserPolicyIds] = useState<number[]>([])
@@ -381,31 +385,84 @@ export const UserManagement: React.FC = () => {
     )
   }
 
-  // Create new Policy Template
+  const resetPolicyForm = () => {
+    setEditingPolicyId(null)
+    setNewPolicyName("")
+    setNewPolicyDesc("")
+    setNewPolicyRules([{ action: "read", subject: "Student" }])
+  }
+
+  // Open the dialog empty, to create a new template
+  const openCreatePolicyDialog = () => {
+    resetPolicyForm()
+    setIsCreatePolicyDialogOpen(true)
+  }
+
+  // Open the dialog filled with an existing template, to change it.
+  // A rule may list several actions or modules; the form edits one action and one module per rule, so
+  // such a rule is shown as one rule for each combination (which grants exactly the same).
+  const openEditPolicyDialog = (policy: PolicyTemplate) => {
+    const modulesById = new Map(MODULES.map((m) => [m.id.toLowerCase(), m.id as string]))
+    const subjectName = (raw: string) => {
+      const key = String(raw).trim().toLowerCase()
+      if (key === "all" || key === "*") return "all"
+      return modulesById.get(key) ?? (SUBJECT_ALIASES as Record<string, string>)[key] ?? String(raw)
+    }
+    const rules: { action: string; subject: string; inverted?: boolean }[] = []
+    for (const rule of Array.isArray(policy.rules) ? policy.rules : []) {
+      const actions = Array.isArray(rule.action) ? rule.action : [rule.action]
+      const subjects = Array.isArray(rule.subject) ? rule.subject : [rule.subject]
+      for (const action of actions) {
+        for (const subject of subjects) {
+          rules.push({ action: String(action), subject: subjectName(subject), ...(rule.inverted ? { inverted: true } : {}) })
+        }
+      }
+    }
+    setEditingPolicyId(policy.id)
+    setNewPolicyName(policy.name)
+    setNewPolicyDesc(policy.description ?? "")
+    setNewPolicyRules(rules.length > 0 ? rules : [{ action: "read", subject: "Student" }])
+    setIsCreatePolicyDialogOpen(true)
+  }
+
+  // Save the template: create it, or update the one being edited
   const handleCreatePolicyTemplate = async () => {
     if (!newPolicyName.trim()) {
       toast({ variant: "destructive", title: "Validation Error", description: "Template name is required" })
       return
     }
 
+    const isEditing = editingPolicyId !== null
     try {
-      await createPolicy({
-        name: newPolicyName.trim(),
-        description: newPolicyDesc.trim() || undefined,
-        rules: newPolicyRules,
-      }).unwrap()
+      if (isEditing) {
+        await updatePolicy({
+          id: editingPolicyId,
+          name: newPolicyName.trim(),
+          description: newPolicyDesc.trim(),
+          rules: newPolicyRules,
+        }).unwrap()
+      } else {
+        await createPolicy({
+          name: newPolicyName.trim(),
+          description: newPolicyDesc.trim() || undefined,
+          rules: newPolicyRules,
+        }).unwrap()
+      }
 
-      toast({ title: "Template Created", description: `Permission Template "${newPolicyName}" created successfully.` })
+      toast({
+        title: isEditing ? "Template Updated" : "Template Created",
+        description: isEditing
+          ? `Permission Template "${newPolicyName}" was updated. Users who have it get the change the next time they sign in.`
+          : `Permission Template "${newPolicyName}" created successfully.`,
+      })
       setIsCreatePolicyDialogOpen(false)
-      setNewPolicyName("")
-      setNewPolicyDesc("")
-      setNewPolicyRules([{ action: "read", subject: "Student" }])
+      resetPolicyForm()
       refetchPolicies()
     } catch (err: any) {
       toast({
         variant: "destructive",
-        title: "Creation Failed",
-        description: err?.data?.message || "Failed to create permission template",
+        title: isEditing ? "Update Failed" : "Creation Failed",
+        description: err?.data?.message || (isEditing ? "Failed to update permission template" : "Failed to create permission template"),
       })
     }
   }
@@ -1175,7 +1232,7 @@ export const UserManagement: React.FC = () => {
                 </CardDescription>
               </div>
               <Button
-                onClick={() => setIsCreatePolicyDialogOpen(true)}
+                onClick={openCreatePolicyDialog}
                 className="bg-purple-600 hover:bg-purple-700 text-white font-bold gap-2 text-xs rounded-xl"
               >
                 <Plus className="h-4 w-4" />
@@ -1203,15 +1260,26 @@ export const UserManagement: React.FC = () => {
                             </CardDescription>
                           )}
                         </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleDeletePolicyTemplate(policy.id, policy.name)}
-                          className="text-red-500 hover:text-red-700 hover:bg-red-50 h-8 w-8 p-0"
-                          title="Delete Template"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openEditPolicyDialog(policy)}
+                            className="text-purple-600 hover:text-purple-800 hover:bg-purple-50 h-8 w-8 p-0"
+                            title="Edit Template"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleDeletePolicyTemplate(policy.id, policy.name)}
+                            className="text-red-500 hover:text-red-700 hover:bg-red-50 h-8 w-8 p-0"
+                            title="Delete Template"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </CardHeader>
                       <CardContent className="p-4 pt-1 space-y-2">
                         <Label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
@@ -1941,15 +2009,23 @@ export const UserManagement: React.FC = () => {
       </Dialog>
 
       {/* Create Permission Template Dialog (AWS IAM Style) */}
-      <Dialog open={isCreatePolicyDialogOpen} onOpenChange={setIsCreatePolicyDialogOpen}>
+      <Dialog
+        open={isCreatePolicyDialogOpen}
+        onOpenChange={(open) => {
+          setIsCreatePolicyDialogOpen(open)
+          if (!open) resetPolicyForm()
+        }}
+      >
         <DialogContent className="sm:max-w-[550px] rounded-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-lg font-bold text-gray-900">
               <Sparkles className="h-5 w-5 text-purple-600" />
-              Create Permission Template (AWS IAM Style)
+              {editingPolicyId !== null ? "Edit Permission Template" : "Create Permission Template (AWS IAM Style)"}
             </DialogTitle>
             <DialogDescription className="text-xs text-gray-500">
-              Build a reusable granular permission template with action & subject rule statements.
+              {editingPolicyId !== null
+                ? "Change this template. The change applies to every user who has it."
+                : "Build a reusable granular permission template with action & subject rule statements."}
             </DialogDescription>
           </DialogHeader>
 
@@ -2071,16 +2147,23 @@ export const UserManagement: React.FC = () => {
           </div>
 
           <DialogFooter className="pt-2 border-t">
-            <Button variant="outline" onClick={() => setIsCreatePolicyDialogOpen(false)} className="rounded-xl text-xs">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setIsCreatePolicyDialogOpen(false)
+                resetPolicyForm()
+              }}
+              className="rounded-xl text-xs"
+            >
               Cancel
             </Button>
             <Button
               onClick={handleCreatePolicyTemplate}
-              disabled={isCreatingPolicy}
+              disabled={isCreatingPolicy || isUpdatingPolicy}
               className="bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl gap-2"
             >
-              {isCreatingPolicy ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-              Create Template
+              {isCreatingPolicy || isUpdatingPolicy ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+              {editingPolicyId !== null ? "Save Changes" : "Create Template"}
             </Button>
           </DialogFooter>
         </DialogContent>

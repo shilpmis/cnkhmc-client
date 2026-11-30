@@ -20,6 +20,7 @@ import { selectIsAuthenticated } from "@/redux/slices/authSlice"
 import PrivateRoute from "./private.routes"
 import { useVerifyQuery } from "@/services/AuthService"
 import AdminLeaveManagement from "@/pages/AdminLeaveManagement"
+import LeaveApprovals from "@/pages/LeaveApprovals"
 import AdminAttendanceView from "../../pages/AdminAttendance"
 import StudentAttendanceView from "@/pages/AttendancePage"
 import LectureAttendancePage from "@/pages/LectureAttendancePage"
@@ -234,6 +235,15 @@ export default function RootRoute() {
               }
             />
 
+            <Route
+              path="non-lecture-templates"
+              element={
+                <PrivateRoute allowedPermissions={[Permission.MANAGE_SETTINGS, Permission.MANAGE_NON_LECTURE]} allowedRoles={[UserRole.ADMIN, UserRole.IT_ADMIN, UserRole.SUPER_ADMIN, UserRole.DEVELOPER, UserRole.PRINCIPAL, UserRole.HOD]}>
+                  <NonLectureTemplateSettings />
+                </PrivateRoute>
+              }
+            />
+
             {/* Standalone Hostels page. Reachable by the legacy roles or by a permission template granting Hostel. */}
             <Route
               path="hostels"
@@ -411,6 +421,16 @@ export default function RootRoute() {
                   allowedPermissions={[Permission.MARK_LEAVES]}
                 >
                   <LeaveDashboardForTeachers />
+                </PrivateRoute>
+              }
+            />
+
+            {/* Requests that name the signed in staff member as approver; any staff member can be one */}
+            <Route
+              path="leave-approvals"
+              element={
+                <PrivateRoute>
+                  <LeaveApprovals />
                 </PrivateRoute>
               }
             />
@@ -731,14 +751,7 @@ export default function RootRoute() {
                   </PrivateRoute>
                 }
               />
-              <Route
-                path="non-lecture-templates"
-                element={
-                  <PrivateRoute allowedPermissions={[Permission.MANAGE_SETTINGS]} allowedRoles={[UserRole.ADMIN, UserRole.IT_ADMIN, UserRole.SUPER_ADMIN, UserRole.DEVELOPER, UserRole.PRINCIPAL, UserRole.HOD]}>
-                    <NonLectureTemplateSettings />
-                  </PrivateRoute>
-                }
-              />
+              <Route path="non-lecture-templates" element={<Navigate to="/d/non-lecture-templates" replace />} />
               <Route
                 path="leave"
                 element={

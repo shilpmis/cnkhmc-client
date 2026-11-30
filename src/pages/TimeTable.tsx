@@ -18,6 +18,7 @@ import {
   useGetTimetableVersionsQuery,
   useGetAcademicTermsQuery,
   exportTimetablePDF,
+  type TimetableClassType,
 } from "@/services/timetableService"
 import TimetableDisplay from "@/components/TimeTable/TimetableDisplay"
 import TimetableWeekEditor from "@/components/TimeTable/TimetableWeekEditor"
@@ -25,6 +26,7 @@ import TimetableWeekView from "@/components/TimeTable/TimetableWeekView"
 import DayConfigurationView from "@/components/TimeTable/DayConfigurationView"
 import TimetableHistoryDialog from "@/components/TimeTable/TimetableHistoryDialog"
 import TimetableTerms from "@/components/TimeTable/TimetableTerms"
+import TimetableExportDialog from "@/components/TimeTable/TimetableExportDialog"
 import { useCan } from "@/permissions/useCan"
 import { format } from "date-fns"
 import {
@@ -66,6 +68,7 @@ function TimetableManagementContent() {
   const [activeTab, setActiveTab] = useState<string>("day_view")
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
+  const [isExportDialogOpen, setIsExportDialogOpen] = useState(false)
   const [isHistoryDialogOpen, setIsHistoryDialogOpen] = useState(false)
   const [selectedTermId, setSelectedTermId] = useState<number | null>(null)
 
@@ -187,11 +190,11 @@ function TimetableManagementContent() {
     }
   }
 
-  const handleExportPDF = async () => {
+  const handleExportPDF = async (subjectIds: number[], classType: TimetableClassType | null) => {
     if (!selectedDivision || !currentAcademicSession) return
     try {
       setIsExporting(true)
-      const response = await exportTimetablePDF(Number(selectedDivision), currentAcademicSession.id, selectedTermId)
+      const response = await exportTimetablePDF(Number(selectedDivision), currentAcademicSession.id, selectedTermId, subjectIds, classType)
       
       const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }))
       const link = document.createElement('a')
@@ -199,12 +202,13 @@ function TimetableManagementContent() {
       
       const className = academicClasses?.find((cls) => cls.id.toString() === selectedClass)?.class || ''
       
-      link.setAttribute('download', `Timetable-Class_${className}.pdf`)
+      link.setAttribute('download', `Timetable-Class_${className}${classType === 'lecture' ? '-Lectures' : classType === 'non_lecture' ? '-Non-Lectures' : ''}${subjectIds.length ? '-Subjects' : ''}.pdf`)
       document.body.appendChild(link)
       link.click()
       link.remove()
       window.URL.revokeObjectURL(url)
-      
+      setIsExportDialogOpen(false)
+
       toast({
         title: t("success"),
         description: t("timetable_exported_successfully") || "Timetable exported successfully",
@@ -441,7 +445,7 @@ function TimetableManagementContent() {
                       <>
                         <Button
                           variant="outline"
-                          onClick={handleExportPDF}
+                          onClick={() => setIsExportDialogOpen(true)}
                           disabled={isExporting}
                           className="gap-2"
                         >
@@ -480,6 +484,16 @@ function TimetableManagementContent() {
                 selectedTermId={selectedTermId}
                 onSelectTerm={setSelectedTermId}
                 readOnly={!canEdit}
+              />
+
+              <TimetableExportDialog
+                open={isExportDialogOpen}
+                onOpenChange={setIsExportDialogOpen}
+                timetableConfig={timetableConfig!}
+                divisionId={Number(selectedDivision)}
+                academicSessionId={currentAcademicSession.id}
+                isExporting={isExporting}
+                onExport={handleExportPDF}
               />
 
               {/* Delete Confirmation Dialog */}

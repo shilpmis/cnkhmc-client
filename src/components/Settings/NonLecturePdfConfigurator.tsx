@@ -40,6 +40,8 @@ import {
 } from "@/services/NonLectureService"
 
 interface NonLecturePdfConfiguratorProps {
+  /** false for view-only users: they can preview and download a sample, not save the format */
+  canSave: boolean
   schoolId: number
   templates: NonLectureTemplate[]
   selectedTemplateId?: string
@@ -57,6 +59,7 @@ const THEME_PRESETS = [
 ]
 
 export default function NonLecturePdfConfigurator({
+  canSave,
   schoolId,
   templates,
   selectedTemplateId = "",
@@ -324,15 +327,19 @@ export default function NonLecturePdfConfigurator({
             Test Export PDF
           </Button>
 
-          <Button
-            size="sm"
-            onClick={handleSave}
-            disabled={isSavingSettings || isUpdatingTemplate}
-            className="h-9 text-xs gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs font-bold"
-          >
-            <Save className="h-3.5 w-3.5" />
-            {scope === "global" ? "Save as Default" : "Save Override"}
-          </Button>
+          {canSave ? (
+            <Button
+              size="sm"
+              onClick={handleSave}
+              disabled={isSavingSettings || isUpdatingTemplate}
+              className="h-9 text-xs gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs font-bold"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {scope === "global" ? "Save as Default" : "Save Override"}
+            </Button>
+          ) : (
+            <span className="text-xs font-medium text-amber-700">View only: changes here cannot be saved.</span>
+          )}
         </div>
       </div>
 

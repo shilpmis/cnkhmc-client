@@ -13,7 +13,7 @@ import {
   SidebarMenuSubItem,
   SidebarMenuSubButton,
 } from "@/components/ui/sidebar"
-import {
+import { ClipboardCheck, Layers,
   Settings,
   UserCheck,
   Users,
@@ -35,6 +35,7 @@ import {
   BookOpen,
   ReceiptText,
 } from "lucide-react"
+import { useGetMyLeaveApprovalsQuery } from "@/services/LeaveService"
 import { Link, useLocation } from "react-router-dom"
 import { Permission, UserRole } from "@/types/user"
 import { useAuth } from "@/redux/hooks/useAuth"
@@ -53,6 +54,9 @@ interface SidebarItem {
   requiredPermission?: Permission | Permission[]
   /** Roles that never see this item in the menu, even if they hold the permission */
   hiddenForRoles?: UserRole[]
+  onlyForApprovers?: boolean
+  /** shown to these roles, and to anyone holding requiredPermission */
+  alsoForRoles?: UserRole[]
 }
 
 const SideBarItems: SidebarItem[] = [
@@ -71,6 +75,8 @@ const SideBarItems: SidebarItem[] = [
   { title: "academic_calendar", url: "/d/calendar", icon: Calendar, requiredPermission: Permission.VIEW_DASHBOARD },
   { title: "my_leaves", url: "/d/leave-applications", icon: Bed, requiredPermission: Permission.MARK_LEAVES },
   { title: "leave_management", url: "/d/leaves", icon: Bed, requiredPermission: Permission.MANAGE_LEAVES },
+  // shown only to staff who are someone's leave approver
+  { title: "Leave Approvals", url: "/d/leave-approvals", icon: ClipboardCheck, onlyForApprovers: true },
   // "attendance_management" (/d/attendance) and "attendance" (/d/mark-attendance) are hidden from the menu;
   // their pages and routes still exist
   {
@@ -86,6 +92,14 @@ const SideBarItems: SidebarItem[] = [
   { title: "hostels", url: "/d/hostels", icon: Building2, requiredPermission: Permission.MANAGE_HOSTEL },
   { title: "timetable", url: "/d/timetable", icon: Calendar, requiredPermission: Permission.MANAGE_TIMETABLE },
   { title: "lesson_plans", url: "/d/curriculum", icon: FileText, requiredPermission: Permission.MANAGE_LESSON_PLAN },
+  {
+    title: "non_lecture_templates",
+    url: "/d/non-lecture-templates",
+    icon: Layers,
+    // the same people the page's route allows
+    requiredPermission: [Permission.MANAGE_SETTINGS, Permission.MANAGE_NON_LECTURE],
+    alsoForRoles: [UserRole.ADMIN, UserRole.IT_ADMIN, UserRole.PRINCIPAL, UserRole.HOD],
+  },
 ]
 
 // Payroll items with sub-items
@@ -128,6 +142,7 @@ export default function AppSidebar({ isCollapsed }: AppSidebarProps) {
   const location = useLocation()
   const schoolState = useAppSelector(selectCurrentSchool)
   const [isPayrollExpanded, setIsPayrollExpanded] = useState(false)
+  const { data: myApprovals } = useGetMyLeaveApprovalsQuery({ status: "waiting" })
 
   // Function to check if a menu item is active
   const isActive = (url: string) => {
@@ -199,11 +214,12 @@ export default function AppSidebar({ isCollapsed }: AppSidebarProps) {
             <SidebarMenu>
               {SideBarItems.map((item) => {
                 if (item.hiddenForRoles?.some((role) => hasRole(role))) return null
+                if (item.onlyForApprovers && !myApprovals?.is_approver) return null
                 if (hasRole(UserRole.SUPER_ADMIN) || hasRole(UserRole.DEVELOPER)) {
                   // Admin can see everything except maybe things that strictly require ORG_ADMIN if they aren't one.
                   // But usually SUPER_ADMIN should see everything.
                 } else {
-                  if (item.requiredPermission) {
+                  if (item.requiredPermission && !item.alsoForRoles?.some((role) => hasRole(role))) {
                     const perms = Array.isArray(item.requiredPermission)
                       ? item.requiredPermission
                       : [item.requiredPermission]
@@ -229,6 +245,11 @@ export default function AppSidebar({ isCollapsed }: AppSidebarProps) {
                     <Link to={item.url}>
                         <item.icon className={cn("mr-2", active && "text-orange-700")} />
                         <span>{t(item.title)}</span>
+                        {item.onlyForApprovers && !!myApprovals?.data.length && (
+                          <span className="ml-auto rounded-full bg-orange-500 px-1.5 text-[10px] font-semibold text-white">
+                            {myApprovals.data.length}
+                          </span>
+                        )}
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

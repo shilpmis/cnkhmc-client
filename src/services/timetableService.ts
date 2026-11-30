@@ -325,8 +325,21 @@ export const {
     useMakeTermLiveMutation,
 } = TimeTableApi;
 
-export const exportTimetablePDF = async (divisionId: number, academicSessionId: number, termId?: number | null) => {
-  return ApiService.get(`/timetable/export/${divisionId}?academic_session=${academicSessionId}${termId ? `&term_id=${termId}` : ""}`, {
+export type TimetableClassType = "lecture" | "non_lecture"
+
+/**
+ * `subjectIds` (division subject ids) prints only those subjects and `classType` only the lectures or the
+ * non-lectures; with neither, the full timetable is printed.
+ */
+export const exportTimetablePDF = async (
+  divisionId: number,
+  academicSessionId: number,
+  termId?: number | null,
+  subjectIds: number[] = [],
+  classType: TimetableClassType | null = null,
+) => {
+  const query = `academic_session=${academicSessionId}${termId ? `&term_id=${termId}` : ""}${subjectIds.length ? `&subject_ids=${subjectIds.join(",")}` : ""}${classType ? `&type=${classType}` : ""}`
+  return ApiService.get(`/timetable/export/${divisionId}?${query}`, {
     responseType: 'blob',
     timeout: 30000
   });

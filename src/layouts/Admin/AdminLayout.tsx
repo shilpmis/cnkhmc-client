@@ -7,6 +7,7 @@ import { Outlet, useNavigate } from "react-router-dom";
 import { selectVerificationStatus, selectActiveAccademicSessionsForSchool } from "@/redux/slices/authSlice";
 import { Toaster } from "@/components/ui/toaster";
 import AppSidebar from "./Components/Appsidebar";
+import LeaveApprovalPopup from "@/components/Leave/LeaveApprovalNotifier";
 import { useLazyGetAcademicCalendarSettingsQuery } from "@/services/AcademicCalendarService";
 import { hydrateAcademicCalendar } from "@/redux/slices/academicCalendarSlice";
 import { useAppDispatch } from "@/redux/hooks/useAppDispatch";
@@ -164,6 +165,7 @@ function SidebarContent() {
         <div className="p-3 w-full h-auto mt-6">
           <Outlet />
         </div>
+        <LeaveApprovalPopup />
         <Toaster />
       </main>
     </>

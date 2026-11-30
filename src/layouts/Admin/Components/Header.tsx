@@ -36,6 +36,7 @@ import { Input } from "@/components/ui/input"
 import { selectActiveAccademicSessionsForSchool, selectAccademicSessionsForSchool, setCurrentActiveAcademicSession } from "@/redux/slices/authSlice"
 import type { AcademicSession } from "@/types/user"
 import { Search } from "@/components/Dashboard/Search"
+import { LeaveApprovalBell } from "@/components/Leave/LeaveApprovalNotifier"
 
 const shortFormForRole: any = {
   1: "AD",
@@ -297,6 +298,8 @@ export default function Header() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
+
+              <LeaveApprovalBell />
 
               {/* Language Switcher */}
               <div className="hidden sm:block">

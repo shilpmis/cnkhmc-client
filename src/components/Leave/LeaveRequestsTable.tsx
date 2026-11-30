@@ -330,6 +330,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Loader2, Clock, CheckCircle2, XCircle, AlertCircle } from "lucide-react"
+import { approvalSummary } from "@/components/Leave/ApprovalSteps"
 
 interface LeaveRequestsTableProps {
   staff_type: "teacher" | "other"
@@ -423,10 +424,13 @@ const LeaveRequestsTable: React.FC<LeaveRequestsTableProps> = ({
         remarks: remarks.trim() || "No remarks provided",
       }).unwrap()
 
+      // an approval that is not the last one only moves the request to the next approver
+      const movedOn = (response as any)?.status === "pending"
       toast({
-        title: pendingAction.status === "approved" ? t("leave_approved") : t("leave_rejected"),
-        description:
-          pendingAction.status === "approved"
+        title: movedOn ? "Approval saved" : pendingAction.status === "approved" ? t("leave_approved") : t("leave_rejected"),
+        description: movedOn
+          ? (response as any).message
+          : pendingAction.status === "approved"
             ? t("leave_request_has_been_approved_successfully")
             : t("leave_request_has_been_rejected_successfully"),
         variant: "default",
@@ -439,11 +443,11 @@ const LeaveRequestsTable: React.FC<LeaveRequestsTableProps> = ({
       setRemarksDialogOpen(false)
       setRemarks("")
       setPendingAction({ requestId: null, status: null, academicSessionId: null })
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error updating leave status:", error)
       toast({
         title: t("error"),
-        description: t("failed_to_update_leave_status"),
+        description: error?.data?.message || t("failed_to_update_leave_status"),
         variant: "destructive",
       })
     } finally {
@@ -568,7 +572,10 @@ const LeaveRequestsTable: React.FC<LeaveRequestsTableProps> = ({
         <TableBody>
           {leaveRequests && leaveRequests.applications && leaveRequests.applications.length > 0 ? (
             leaveRequests.applications.map((request, index) => {
-              const canModify = isDateTodayOrFuture(request.from_date) && request.status === "pending"
+              // with assigned approvers the server says whose turn it is; the last approver may act after the start date
+              const canModify =
+                request.status === "pending" &&
+                (request.approvals?.length ? !!request.can_act : isDateTodayOrFuture(request.from_date))
               const isProcessing = processingRequestId === request.uuid
               const leaveDays = calculateLeaveDays(request.from_date, request.to_date)
 
@@ -589,6 +596,14 @@ const LeaveRequestsTable: React.FC<LeaveRequestsTableProps> = ({
                   </TableCell>
                   <TableCell>
                     <Badge className={getStatusColor(request.status)}>{request.status}</Badge>
+                    {!!request.approvals?.length && (
+                      <p
+                        className="mt-1 text-xs text-muted-foreground"
+                        title={request.approvals.map((a) => `${a.step_order}. ${a.approver_name}: ${a.status}`).join("\n")}
+                      >
+                        {approvalSummary(request.approvals, request.status)}
+                      </p>
+                    )}
                   </TableCell>
                   <TableCell>
                     <div className="flex space-x-2">

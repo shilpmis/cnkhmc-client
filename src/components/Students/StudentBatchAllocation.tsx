@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -19,13 +19,20 @@ interface StudentBatchAllocationProps {
   PageDetailsForStudents: PageDetailsForStudents | null
   onPageChange: (page: number) => Promise<void>
   isCollege: boolean
+  /** The column the list is sorted by (the server sorts the whole class) */
+  sortField: string | null
+  sortDirection: 'asc' | 'desc'
+  onSort: (field: string) => void
 }
 
 export default function StudentBatchAllocation({
   filteredStudents,
   PageDetailsForStudents,
   onPageChange,
-  isCollege
+  isCollege,
+  sortField,
+  sortDirection,
+  onSort
 }: StudentBatchAllocationProps) {
   const { t } = useTranslation()
   const [selectedStudentIds, setSelectedStudentIds] = useState<number[]>([])
@@ -39,40 +46,8 @@ export default function StudentBatchAllocation({
   const { data: batchSettings } = useFetchPracticalBatchSettingsQuery()
   const configuredBatches: string[] = batchSettings?.batches ?? ['Batch A', 'Batch B', 'Batch C']
 
-  // Sorting state
-  const [sortField, setSortField] = useState<string | null>(null)
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc')
-
-  const handleSort = (field: string) => {
-    if (sortField === field) {
-      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc')
-    } else {
-      setSortField(field)
-      setSortDirection('asc')
-    }
-  }
-
-  // Memoized sorted students
-  const sortedStudents = useMemo(() => {
-    if (!sortField) return filteredStudents
-
-    return [...filteredStudents].sort((a, b) => {
-      let aValue: any = a[sortField as keyof Student]
-      let bValue: any = b[sortField as keyof Student]
-
-      // Handle null/undefined values
-      if (aValue == null) aValue = ''
-      if (bValue == null) bValue = ''
-
-      // Convert to string for comparison if needed
-      if (typeof aValue === 'string') aValue = aValue.toLowerCase()
-      if (typeof bValue === 'string') bValue = bValue.toLowerCase()
-
-      if (aValue < bValue) return sortDirection === 'asc' ? -1 : 1
-      if (aValue > bValue) return sortDirection === 'asc' ? 1 : -1
-      return 0
-    })
-  }, [filteredStudents, sortField, sortDirection])
+  // The server returns the list already sorted
+  const sortedStudents = filteredStudents
 
   const SortIcon = ({ field }: { field: string }) => {
     if (sortField !== field) {
@@ -264,7 +239,7 @@ export default function StudentBatchAllocation({
                     </TableHead>
                     <TableHead
                       className="cursor-pointer hover:bg-slate-100 select-none"
-                      onClick={() => handleSort('roll_number')}
+                      onClick={() => onSort('roll_number')}
                     >
                       <div className="flex items-center font-semibold">
                         {t("roll_no")}
@@ -273,7 +248,7 @@ export default function StudentBatchAllocation({
                     </TableHead>
                     <TableHead
                       className="cursor-pointer hover:bg-slate-100 select-none"
-                      onClick={() => handleSort('gr_no')}
+                      onClick={() => onSort('gr_no')}
                     >
                       <div className="flex items-center font-semibold">
                         {t("gr_no")}
@@ -282,17 +257,17 @@ export default function StudentBatchAllocation({
                     </TableHead>
                     <TableHead
                       className="cursor-pointer hover:bg-slate-100 select-none"
-                      onClick={() => handleSort('first_name')}
+                      onClick={() => onSort('name')}
                     >
                       <div className="flex items-center font-semibold">
                         {t("name")}
-                        <SortIcon field="first_name" />
+                        <SortIcon field="name" />
                       </div>
                     </TableHead>
                     <TableHead>{t("gender")}</TableHead>
                     <TableHead
                       className="cursor-pointer hover:bg-slate-100 select-none"
-                      onClick={() => handleSort('practical_batch')}
+                      onClick={() => onSort('practical_batch')}
                     >
                       <div className="flex items-center font-semibold">
                         Current Batch

@@ -105,6 +105,8 @@ export enum Permission {
   MANAGE_LESSON_PLAN = "MANAGE_LESSON_PLAN",
   MANAGE_HOSTEL = "MANAGE_HOSTEL",
   MANAGE_INVENTORY = "MANAGE_INVENTORY",
+  /** Given by permission templates only; the roles that use the page are listed on its route. */
+  MANAGE_NON_LECTURE = "MANAGE_NON_LECTURE",
 }
 
 export const RolePermissions: Record<UserRole, Permission[]> = {

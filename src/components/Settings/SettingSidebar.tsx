@@ -176,11 +176,6 @@ const navigationSections: NavSection[] = [
         href: "fee-receipt-templates",
       },
       {
-        title: "non_lecture_templates",
-        icon: Layers,
-        href: "non-lecture-templates",
-      },
-      {
         title: "hostel_management",
         icon: Building2,
         href: "hostels",

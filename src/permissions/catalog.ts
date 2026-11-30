@@ -33,6 +33,7 @@ export type ModuleId =
   | "Admission"
   | "Timetable"
   | "LessonPlan"
+  | "NonLecture"
   | "Hostel"
   | "DeadStock"
   | "Department"
@@ -64,6 +65,7 @@ export const MODULES: ModuleDefinition[] = [
   { id: "Subject", label: "Subjects", covers: "Subjects and subject allocation" },
   { id: "Timetable", label: "Timetable", covers: "Timetable setup and viewing" },
   { id: "LessonPlan", label: "Lesson Plans", covers: "Curriculum and lesson plans" },
+  { id: "NonLecture", label: "Non-Lecture Templates", covers: "Non-lecture plans, topics, uploads and teacher assignment" },
   { id: "Exam", label: "Exams & Grades", covers: "Exam masters, schedules and results" },
   { id: "Hostel", label: "Hostel & Rooms", covers: "Hostels, rooms, beds and allocation" },
   { id: "DeadStock", label: "Inventory / Dead Stock", covers: "Dead stock register and transfers" },
@@ -103,6 +105,9 @@ export const SUBJECT_ALIASES: Record<string, ModuleId> = {
   timetable: "Timetable",
   lessonplan: "LessonPlan",
   lessonplans: "LessonPlan",
+  nonlecture: "NonLecture",
+  nonlecturetemplate: "NonLecture",
+  nonlecturetemplates: "NonLecture",
   hostel: "Hostel",
   hostels: "Hostel",
   room: "Hostel",
@@ -151,6 +156,7 @@ export const PERMISSION_MODULE: Record<Permission, ModuleId> = {
   [Permission.MANAGE_LESSON_PLAN]: "LessonPlan",
   [Permission.MANAGE_HOSTEL]: "Hostel",
   [Permission.MANAGE_INVENTORY]: "DeadStock",
+  [Permission.MANAGE_NON_LECTURE]: "NonLecture",
 }
 
 /**

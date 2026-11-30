@@ -29,8 +29,10 @@ import {
   useLazyGetStaffsLeaveAppicationQuery,
   useWithdrawLeaveApplicationMutation,
   useGetStaffCompOffRequestsQuery,
+  useGetApproversOfStaffQuery,
   useSubmitCompOffRequestMutation,
 } from "@/services/LeaveService"
+import ApprovalSteps, { approvalSummary } from "@/components/Leave/ApprovalSteps"
 import { useAppSelector } from "@/redux/hooks/useAppSelector"
 import { useAuth } from "@/redux/hooks/useAuth"
 import { UserRole } from "@/types/user"
@@ -67,6 +69,10 @@ const LeaveDashboardForTeachers: React.FC = () => {
   }, [user, hasRole])
 
   const authState = useAppSelector(selectAuthState)
+  const { data: myApprovers = [] } = useGetApproversOfStaffQuery(
+    { staff_id: authState.user?.staff_id || 0 },
+    { skip: !authState.user?.staff_id, refetchOnMountOrArgChange: true },
+  )
   const CurrentAcademicSessionForSchool = useAppSelector(selectActiveAccademicSessionsForSchool)
   const leavePolicyForUser = useAppSelector(selectLeavePolicyForUser)
 
@@ -459,6 +465,13 @@ const LeaveDashboardForTeachers: React.FC = () => {
         </div>
       </div>
 
+      {myApprovers.length > 0 && (
+        <p className="mb-4 rounded-md border bg-muted/30 px-3 py-2 text-sm">
+          <span className="font-medium">Your leave requests go to: </span>
+          {myApprovers.map((a) => a.approver_name).join("  →  ")}
+        </p>
+      )}
+
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className={`grid w-full ${isAdminOrSuperAdmin ? "grid-cols-4" : "grid-cols-3"}`}>
           <TabsTrigger value="balance" className="flex items-center">
@@ -653,6 +666,11 @@ const LeaveDashboardForTeachers: React.FC = () => {
                               <Badge variant={getStatusBadgeVariant(application.status)} className="capitalize">
                                 {application.status ? application.status.charAt(0).toUpperCase() + application.status.slice(1) : ""}
                               </Badge>
+                              {!!application.approvals?.length && (
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                  {approvalSummary(application.approvals, application.status)}
+                                </p>
+                              )}
                             </TableCell>
                             <TableCell className="text-right">
                               <div className="flex justify-end gap-2">
@@ -975,6 +993,13 @@ const LeaveDashboardForTeachers: React.FC = () => {
                 <h4 className="font-medium mb-2">{t("reason")}</h4>
                 <p>{selectedLeave.reason}</p>
               </div>
+
+              {!!selectedLeave.approvals?.length && (
+                <div>
+                  <h4 className="font-medium mb-2">Approvals</h4>
+                  <ApprovalSteps steps={selectedLeave.approvals} status={selectedLeave.status} />
+                </div>
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>

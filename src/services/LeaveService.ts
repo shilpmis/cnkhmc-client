@@ -12,6 +12,9 @@ import type {
   LeaveApprovalHierarchyResponse,
   LeaveApprovalHierarchyRule,
   StaffHierarchyMapping,
+  ApprovalTreeStaff,
+  LeaveApprover,
+  MyLeaveApproval,
   EligibleApprover,
   UpdateStaffApproverPayload,
   BulkAssignApproverPayload,
@@ -82,7 +85,7 @@ interface ApiErrorResponse {
  */
 export const LeaveApi = createApi({
   reducerPath: "leaveApi",
-  tagTypes: ["LeaveBalances", "CompOff", "LeaveReports", "LeavePolicies", "LeaveHierarchy", "StaffHierarchy"],
+  tagTypes: ["LeaveBalances", "CompOff", "LeaveReports", "LeavePolicies", "LeaveHierarchy", "StaffHierarchy", "ApproverChains", "LeaveApprovals"],
   baseQuery: fetchBaseQuery({
 
 
@@ -358,6 +361,28 @@ export const LeaveApi = createApi({
         method: "PUT",
         body: { status, remarks }, // Include remarks in the request body
       }),
+      invalidatesTags: ["LeaveApprovals", "LeaveBalances"],
+    }),
+
+    // Leave approval tree
+    getApprovalTree: builder.query<ApprovalTreeStaff[], void>({
+      query: () => ({ url: "/leaves/approval-tree", method: "GET" }),
+      providesTags: ["ApproverChains"],
+    }),
+    saveApprovalTree: builder.mutation<{ message: string }, { staff_ids: number[]; approver_id: number | null }>({
+      query: (body) => ({ url: "/leaves/approval-tree", method: "PUT", body }),
+      invalidatesTags: ["ApproverChains", "LeaveApprovals"],
+    }),
+    getApproversOfStaff: builder.query<LeaveApprover[], { staff_id: number }>({
+      query: ({ staff_id }) => ({ url: `/leaves/approvers/${staff_id}`, method: "GET" }),
+      providesTags: ["ApproverChains"],
+    }),
+    getMyLeaveApprovals: builder.query<
+      { is_approver: boolean; data: MyLeaveApproval[] },
+      { status: "waiting" | "decided" }
+    >({
+      query: ({ status }) => ({ url: `/leaves/my-approvals?status=${status}`, method: "GET" }),
+      providesTags: ["LeaveApprovals"],
     }),
 
     getLeaveBalances: builder.query<LeaveBalanceResponse[], { staff_id: number; academic_session_id: number }>({
@@ -568,6 +593,11 @@ export const {
   useGetTeachersLeaveSummaryReportQuery,
   useLazyGetIndividualTeacherLeaveReportQuery,
   useGetIndividualTeacherLeaveReportQuery,
+
+  useGetApprovalTreeQuery,
+  useSaveApprovalTreeMutation,
+  useGetApproversOfStaffQuery,
+  useGetMyLeaveApprovalsQuery,
 
   // Hierarchy Hooks
   useGetLeaveApprovalHierarchyQuery,

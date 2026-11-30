@@ -218,30 +218,11 @@ const AdminLeaveManagement: React.FC = () => {
   }
 
   const handleStatusChange = useCallback(
-    async (requestId: string, newStatus: "approved" | "rejected", staff_type: "teacher" | "other") => {
-      try {
-        const status = await updateStatusForApplication({
-          application_id: requestId,
-          status: newStatus,
-          remarks: actionReason.trim(),
-          academic_session_id: CurrentAcademicSessionForSchool!.id,
-        }).unwrap()
-
-        fetchLeaveApplication(staff_type, statusFilter, 1)
-        toast({
-          title: "Leave request updated",
-          description: `The leave request has been ${newStatus}.`,
-        })
-      } catch (error) {
-        console.error("Error updating status:", error)
-        toast({
-          variant: "destructive",
-          title: "Error updating status",
-          description: "Please try again later.",
-        })
-      }
+    // the table has already saved the decision; only the list needs loading again
+    async (_requestId: string, _newStatus: "approved" | "rejected", staff_type: "teacher" | "other") => {
+      fetchLeaveApplication(staff_type, statusFilter, 1)
     },
-    [actionReason, statusFilter, CurrentAcademicSessionForSchool, updateStatusForApplication, toast],
+    [statusFilter, CurrentAcademicSessionForSchool],
   )
 
   // Clear the relevant leave request state before fetching new data on tab, status, or page change to prevent data accumulation and stale data display.

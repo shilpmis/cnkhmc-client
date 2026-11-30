@@ -5,7 +5,14 @@ import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Download, FileSpreadsheet, FileText, Loader2, Pencil, Plus, Save, Trash2, Upload, CheckCircle2 } from "lucide-react"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Download, FileDown, FileSpreadsheet, FileText, Loader2, Pencil, Plus, Save, Trash2, Upload, CheckCircle2, Eye } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { useGetAllTeachingStaffQuery } from "@/services/StaffService"
 import { useAppSelector } from "@/redux/hooks/useAppSelector"
@@ -19,10 +26,12 @@ import {
   NonLecturePlanRowData,
   NonLecturePlanTopicData,
 } from "@/services/NonLectureService"
+import { useNonLecturePermissions } from "./useNonLecturePermissions"
 
 type HeadKey =
   | "sl_no"
   | "competency"
+  | "specific_competency"
   | "miller"
   | "content"
   | "outcome"
@@ -46,9 +55,18 @@ const HEADS: { key: HeadKey; label: string; width: string; options?: string[] }[
   { key: "integration", label: "Integration", width: "w-36" },
 ]
 
+/** The 1st-year sheet: "Specific Competencies" after Subject Area, and "Gilbert's Level" */
+const FIRST_YEAR_HEADS: typeof HEADS = HEADS.flatMap((head) => {
+  if (head.key === "content") {
+    return [head, { key: "specific_competency" as HeadKey, label: "Specific Competencies", width: "w-56" }]
+  }
+  return [head.key === "bloom" ? { ...head, label: "Gilbert's Level" } : head]
+})
+
 const emptyRow = (): NonLecturePlanRowData => ({
   sl_no: "",
   competency: "",
+  specific_competency: "",
   miller: "",
   content: "",
   outcome: "",
@@ -73,6 +91,8 @@ interface BodyProps extends Props {
 /** The editing screen; it lives inside the full-page dialog. */
 function PlanEditorBody({ templateId, onSaved, onDirtyChange }: BodyProps) {
   const { toast } = useToast()
+  // uploading a sheet counts as creating; changing the plan on screen counts as updating
+  const { canCreate, canUpdate } = useNonLecturePermissions()
   const { data, isLoading, isFetching } = useGetNonLecturePlanQuery({ template_id: templateId })
   const [savePlan, { isLoading: isSaving }] = useSaveNonLecturePlanMutation()
   const [uploadPlan, { isLoading: isUploading }] = useUploadNonLecturePlanMutation()
@@ -102,6 +122,8 @@ function PlanEditorBody({ templateId, onSaved, onDirtyChange }: BodyProps) {
   }, [dirty, onDirtyChange])
 
   const view = data?.data
+  // 1st-year plans show their own columns, matching their Excel sheet
+  const sheetHeads = view?.template?.is_first_year ? FIRST_YEAR_HEADS : HEADS
   // what the rows add up to; a topic with no rows counts its own hours
   const planHours = topics.reduce(
     (sum, t) => sum + (t.rows.length ? t.rows.reduce((s, r) => s + Number(r.required_hours || 0), 0) : Number(t.hours || 0)),
@@ -221,6 +243,7 @@ function PlanEditorBody({ templateId, onSaved, onDirtyChange }: BodyProps) {
               </label>
               <Input
                 id="teaching-hours"
+                disabled={!canUpdate}
                 type="number"
                 min="0"
                 step="0.5"
@@ -269,26 +292,32 @@ function PlanEditorBody({ templateId, onSaved, onDirtyChange }: BodyProps) {
               className="hidden"
               onChange={(e) => handleFile(e.target.files?.[0])}
             />
-            <Button variant="outline" size="sm" className="gap-1 text-xs" disabled={isUploading} onClick={() => fileRef.current?.click()}>
-              {isUploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} Upload Excel
-            </Button>
+            {canCreate && (
+              <Button variant="outline" size="sm" className="gap-1 text-xs" disabled={isUploading} onClick={() => fileRef.current?.click()}>
+                {isUploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} Upload Excel
+              </Button>
+            )}
             <Button variant="outline" size="sm" className="gap-1 text-xs" disabled={dirty} onClick={() => run(() => exportNonLecturePlan(templateId, "xlsx"))}>
               <FileSpreadsheet className="h-3.5 w-3.5" /> Excel
             </Button>
             <Button variant="outline" size="sm" className="gap-1 text-xs" disabled={dirty} onClick={() => run(() => exportNonLecturePlan(templateId, "pdf"))}>
               <FileText className="h-3.5 w-3.5" /> PDF
             </Button>
-            <Button size="sm" className="gap-1 text-xs bg-indigo-600 hover:bg-indigo-700 text-white" disabled={!dirty || isSaving} onClick={handleSave}>
-              {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Save plan
-            </Button>
+            {canUpdate && (
+              <Button size="sm" className="gap-1 text-xs bg-indigo-600 hover:bg-indigo-700 text-white" disabled={!dirty || isSaving} onClick={handleSave}>
+                {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Save plan
+              </Button>
+            )}
           </div>
         </CardHeader>
       </Card>
 
+      {/* view-only users read the plan: every field below is switched off */}
+      <fieldset disabled={!canUpdate} className="min-w-0 space-y-3">
       {topics.length === 0 && (
         <Card className="border-dashed">
           <CardContent className="py-10 text-center text-xs text-gray-400">
-            No topics yet. Add a topic, or upload the filled Excel sheet.
+            {canUpdate ? "No topics yet. Add a topic, or upload the filled Excel sheet." : "No topics yet."}
           </CardContent>
         </Card>
       )}
@@ -346,13 +375,15 @@ function PlanEditorBody({ templateId, onSaved, onDirtyChange }: BodyProps) {
                 {teachingStaff.length === 0 && <p className="text-gray-400">No teachers found.</p>}
               </div>
             </details>
-            <Button variant="ghost" size="sm" className="ml-auto h-7 text-red-500 hover:bg-red-50" onClick={() => removeTopic(ti)}>
-              <Trash2 className="h-3.5 w-3.5" />
-            </Button>
+            {canUpdate && (
+              <Button variant="ghost" size="sm" className="ml-auto h-7 text-red-500 hover:bg-red-50" onClick={() => removeTopic(ti)}>
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            )}
           </CardHeader>
           <CardContent className="space-y-4 p-4">
             {topic.rows.length === 0 && (
-              <p className="py-4 text-center text-sm text-gray-400">No rows yet. Add a row or upload the Excel sheet.</p>
+              <p className="py-4 text-center text-sm text-gray-400">{canUpdate ? "No rows yet. Add a row or upload the Excel sheet." : "No rows yet."}</p>
             )}
             {topic.rows.map((row, ri) => (
               <div
@@ -399,14 +430,16 @@ function PlanEditorBody({ templateId, onSaved, onDirtyChange }: BodyProps) {
                         className="h-8 w-20 rounded-md border px-2 text-sm"
                       />
                     </label>
-                    <button type="button" className="rounded p-1.5 text-red-500 hover:bg-red-50" onClick={() => removeRow(ti, ri)}>
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    {canUpdate && (
+                      <button type="button" className="rounded p-1.5 text-red-500 hover:bg-red-50" onClick={() => removeRow(ti, ri)}>
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  {HEADS.map((h) => {
+                  {sheetHeads.map((h) => {
                     const long = h.key === "content" || h.key === "outcome" || h.key === "competency"
                     return (
                       <div key={h.key} className={`space-y-1 ${h.key === "content" ? "sm:col-span-2 xl:col-span-2" : ""}`}>
@@ -438,14 +471,16 @@ function PlanEditorBody({ templateId, onSaved, onDirtyChange }: BodyProps) {
                 </div>
               </div>
             ))}
-            <Button variant="outline" size="sm" className="gap-1 text-sm text-indigo-600" onClick={() => addRow(ti)}>
-              <Plus className="h-4 w-4" /> Add row
-            </Button>
+            {canUpdate && (
+              <Button variant="outline" size="sm" className="gap-1 text-sm text-indigo-600" onClick={() => addRow(ti)}>
+                <Plus className="h-4 w-4" /> Add row
+              </Button>
+            )}
           </CardContent>
         </Card>
       ))}
 
-      {HEADS.filter((h) => h.options).map((h) => (
+      {sheetHeads.filter((h) => h.options).map((h) => (
         <datalist key={h.key} id={`opts-${h.key}`}>
           {h.options!.map((o) => (
             <option key={o} value={o} />
@@ -453,12 +488,16 @@ function PlanEditorBody({ templateId, onSaved, onDirtyChange }: BodyProps) {
         </datalist>
       ))}
 
-      <div className="flex items-center justify-between">
-        <Button variant="outline" size="sm" className="gap-1 text-xs" onClick={addTopic}>
-          <Plus className="h-3.5 w-3.5" /> Add topic
-        </Button>
-        {dirty && <span className="text-[11px] text-amber-600">Unsaved changes{isFetching ? " …" : ""}</span>}
-      </div>
+      </fieldset>
+
+      {canUpdate && (
+        <div className="flex items-center justify-between">
+          <Button variant="outline" size="sm" className="gap-1 text-xs" onClick={addTopic}>
+            <Plus className="h-3.5 w-3.5" /> Add topic
+          </Button>
+          {dirty && <span className="text-[11px] text-amber-600">Unsaved changes{isFetching ? " …" : ""}</span>}
+        </div>
+      )}
     </div>
   )
 }
@@ -476,6 +515,8 @@ async function run(fn: () => Promise<void>) {
  * Saving the plan closes the editor.
  */
 export default function NonLecturePlanEditor({ templateId }: Props) {
+  const { canCreate, canUpdate } = useNonLecturePermissions()
+  const canChange = canCreate || canUpdate
   const { data } = useGetNonLecturePlanQuery({ template_id: templateId })
   const [open, setOpen] = useState(false)
   const [dirty, setDirty] = useState(false)
@@ -504,11 +545,62 @@ export default function NonLecturePlanEditor({ templateId }: Props) {
             <Button variant="outline" size="sm" className="gap-1 text-xs" onClick={() => run(() => exportNonLecturePlan(templateId, "pdf"))}>
               <FileText className="h-3.5 w-3.5" /> PDF
             </Button>
+            {!!view?.lesson_plans?.length && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="gap-1 border-indigo-200 text-xs text-indigo-700">
+                    <FileDown className="h-3.5 w-3.5" /> Export LP sheet
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-72">
+                  <DropdownMenuLabel className="text-[11px] font-normal text-gray-500">
+                    A batch's sheet opens once that batch has been taught all rows of the lesson plan.
+                  </DropdownMenuLabel>
+                  <div className="max-h-72 overflow-y-auto">
+                    {view.lesson_plans.map((lp) => {
+                      // one choice per batch, then all batches together; a class without batches has just one
+                      const choices = [
+                        ...(lp.batches || []).map((b) => ({ ...b, label: b.batch })),
+                        {
+                          batch: undefined,
+                          label: lp.batches?.length ? "All batches together" : "Whole class",
+                          rows_covered: lp.rows_covered,
+                          ready: lp.ready,
+                        },
+                      ]
+                      return (
+                        <div key={lp.key} className="border-t py-1">
+                          <p className="truncate px-2 py-1 text-xs font-semibold text-gray-800">
+                            {lp.lesson_plan_number ? `LP No: ${lp.lesson_plan_number}` : lp.topics.join(" / ")}
+                          </p>
+                          {choices.map((choice) => (
+                            <DropdownMenuItem
+                              key={choice.label}
+                              disabled={!choice.ready}
+                              className="flex items-center justify-between gap-3 pl-5 text-xs"
+                              onClick={() =>
+                                run(() => exportNonLecturePlan(templateId, "pdf", { lesson_plan: lp.key, batch: choice.batch }))
+                              }
+                            >
+                              <span className="min-w-0 truncate">{choice.label}</span>
+                              <span className={`shrink-0 ${choice.ready ? "font-medium text-emerald-600" : "text-gray-500"}`}>
+                                {choice.ready ? "Export" : `${choice.rows_covered}/${lp.rows_total} rows`}
+                              </span>
+                            </DropdownMenuItem>
+                          ))}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             <Button variant="outline" size="sm" className="gap-1 text-xs" onClick={() => run(() => exportNonLecturePlan(templateId, "xlsx"))}>
               <FileSpreadsheet className="h-3.5 w-3.5" /> Excel
             </Button>
             <Button size="sm" className="gap-1 bg-indigo-600 text-xs text-white hover:bg-indigo-700" onClick={() => setOpen(true)}>
-              <Pencil className="h-3.5 w-3.5" /> Edit lesson plan
+              {canChange ? <Pencil className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              {canChange ? "Edit lesson plan" : "View lesson plan"}
             </Button>
           </div>
         </CardHeader>
@@ -518,8 +610,20 @@ export default function NonLecturePlanEditor({ templateId }: Props) {
               <div key={t.id ?? i} className="flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-xs">
                 <span className="font-semibold text-gray-900">{t.title}</span>
                 <span className="text-gray-500">
-                  {t.rows_covered ?? 0}/{t.rows.length} rows covered
+                  {t.rows_covered ?? 0}/{t.rows.length} rows covered{view.batches?.length ? " by all batches" : ""}
                 </span>
+                {(view.batches || []).map((batch) => {
+                  const done = t.rows.filter((r) => r.batch_status?.some((b) => b.batch === batch && b.covered)).length
+                  const all = t.rows.length > 0 && done === t.rows.length
+                  return (
+                    <Badge
+                      key={batch}
+                      className={`text-[10px] ${all ? "bg-emerald-100 text-emerald-700" : done ? "bg-amber-100 text-amber-700" : "bg-gray-100 text-gray-500"}`}
+                    >
+                      {batch}: {done}/{t.rows.length}
+                    </Badge>
+                  )
+                })}
                 {!!t.is_completed && <Badge className="bg-emerald-100 text-[10px] text-emerald-700">Completed</Badge>}
                 <span className="ml-auto text-gray-400">{(t.assigned_staff_ids || []).length ? `${(t.assigned_staff_ids || []).length} teacher(s)` : "all teachers"}</span>
               </div>
@@ -532,7 +636,11 @@ export default function NonLecturePlanEditor({ templateId }: Props) {
         <DialogContent className="flex h-screen max-h-screen w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:rounded-none">
           <DialogHeader className="border-b px-6 py-4">
             <DialogTitle>{view?.template.heading || "Non-Lecture Lesson Plan"}</DialogTitle>
-            <DialogDescription>Edit the topics and the syllabus rows, then press Save plan. The window closes once it is saved.</DialogDescription>
+            <DialogDescription>
+              {canUpdate
+                ? "Edit the topics and the syllabus rows, then press Save plan. The window closes once it is saved."
+                : "You can read the topics and syllabus rows. Your permission does not allow changing them."}
+            </DialogDescription>
           </DialogHeader>
           <div className="flex-1 overflow-y-auto bg-gray-50 px-6 py-4">
             <PlanEditorBody templateId={templateId} onSaved={() => setOpen(false)} onDirtyChange={setDirty} />

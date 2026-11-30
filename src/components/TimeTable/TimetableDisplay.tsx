@@ -261,7 +261,6 @@ import { timetableSubjectLabel } from "@/utils/subjectLabel"
 import type { SubjectDivisionMaster } from "@/types/subjects"
 import type { StaffType } from "@/types/staff"
 import LogLectureDialog from "@/components/TimeTable/LogLectureDialog"
-import EditPeriodDialog from "@/components/TimeTable/EditPeriodDialog"
 import { ClipboardList } from "lucide-react"
 
 interface TimetableDisplayProps {
@@ -282,8 +281,6 @@ export default function TimetableDisplay({ dayConfig, divisionId, timetableConfi
   const [isLogDialogOpen, setIsLogDialogOpen] = useState(false)
   const [selectedPeriod, setSelectedPeriod] = useState<any>(null)
 
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
-  const [periodToEdit, setPeriodToEdit] = useState<PeriodsConfig | null>(null)
 
   // Load subjects and staff data
   useEffect(() => {
@@ -465,12 +462,6 @@ export default function TimetableDisplay({ dayConfig, divisionId, timetableConfi
             {t("school_hours")}: {formatTime(dayConfig.day_start_time)} - {formatTime(dayConfig.day_end_time)}
           </span>
         </div>
-        {onEdit && (
-          <Button variant="outline" size="sm" onClick={onEdit}>
-            <Edit className="h-4 w-4 mr-2" />
-            {t("edit_full_day_timetable") || "Edit Full Day Timetable"}
-          </Button>
-        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -488,18 +479,6 @@ export default function TimetableDisplay({ dayConfig, divisionId, timetableConfi
                     </div>
                     <div className="flex items-center gap-1.5">
                       {getPeriodTypeBadge(period)}
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-black/5"
-                        title={t("edit_period") || "Edit Period"}
-                        onClick={() => {
-                          setPeriodToEdit(period)
-                          setIsEditDialogOpen(true)
-                        }}
-                      >
-                        <Edit className="h-3.5 w-3.5" />
-                      </Button>
                     </div>
                   </div>
 
@@ -547,19 +526,6 @@ export default function TimetableDisplay({ dayConfig, divisionId, timetableConfi
 
                 {/* Bottom Action Row */}
                 <div className="pt-2 border-t flex items-center gap-1.5 mt-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="flex-1 text-xs h-7 bg-white/80 hover:bg-white"
-                    onClick={() => {
-                      setPeriodToEdit(period)
-                      setIsEditDialogOpen(true)
-                    }}
-                  >
-                    <Edit className="h-3 w-3 mr-1" />
-                    {t("edit") || "Edit"}
-                  </Button>
-
                   {!period.is_break && !period.is_free_period && (
                     <Button 
                       variant="ghost" 
@@ -580,15 +546,6 @@ export default function TimetableDisplay({ dayConfig, divisionId, timetableConfi
           </Card>
         ))}
       </div>
-
-      <EditPeriodDialog
-        isOpen={isEditDialogOpen}
-        onOpenChange={setIsEditDialogOpen}
-        period={periodToEdit}
-        timetableConfig={timetableConfig}
-        subjects={subjects}
-        staff={staff}
-      />
 
       <LogLectureDialog 
         isOpen={isLogDialogOpen}

@@ -546,6 +546,19 @@ const StudentForm: React.FC<StudentFormProps> = ({
     [availableDivisions, availableDivisionsForAdmissionClass],
   )
 
+  /** Why the server did not save the student: the fields to correct, or its message. */
+  const showSaveError = (error: any) => {
+    const data = error?.data
+    const list: any[] = data?.errors?.messages ?? (Array.isArray(data?.errors) ? data.errors : [])
+    toast({
+      variant: "destructive",
+      title: list.length ? "Please correct these details" : "Student not saved",
+      description: list.length
+        ? list.map((item) => item.message).join(" • ")
+        : data?.message || "Could not reach the server. Please check the connection and try again.",
+    })
+  }
+
   const handleSubmit: SubmitHandler<StudentFormData> = async (values: StudentFormData) => {
     const errors = form.formState.errors
     if (Object.keys(errors).length > 0) {
@@ -681,21 +694,7 @@ const StudentForm: React.FC<StudentFormProps> = ({
           }
         } catch (error: any) {
           console.log("Error while Update Student :", error)
-          if (error?.data?.errors?.code === "E_VALIDATION_ERROR") {
-            error.data.errors.messages.map((msg: any) => {
-              toast({
-                variant: "destructive",
-                title: "Validation Error",
-                description: msg.message,
-              })
-            })
-          } else {
-            console.log("Error while Update Student :", error)
-            toast({
-              variant: "destructive",
-              title: "Internal Error ! Please Check Developer Mode",
-            })
-          }
+          showSaveError(error)
         }
       }
 
@@ -874,21 +873,7 @@ const StudentForm: React.FC<StudentFormProps> = ({
         }
       } catch (error: any) {
         console.log("Erro while adding student :", error)
-        if (error?.data?.errors?.code === "E_VALIDATION_ERROR") {
-          error.data.errors.messages.map((msg: any) => {
-            toast({
-              variant: "destructive",
-              title: "Validation Error",
-              description: msg.message,
-            })
-          })
-        } else {
-          console.log("Erro while Update Student :", error)
-          toast({
-            variant: "destructive",
-            title: "Internal Error ! Please Check Developer Mode",
-          })
-        }
+        showSaveError(error)
       }
     } else {
       toast({

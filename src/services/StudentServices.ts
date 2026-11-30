@@ -40,6 +40,8 @@ export const StudentApi = createApi({
         page?: number;
         student_meta?: boolean;
         search?: string;
+        sort_by?: string;
+        sort_dir?: "asc" | "desc";
       }
     >({
       query: ({
@@ -48,10 +50,12 @@ export const StudentApi = createApi({
         page = 1,
         student_meta = false,
         search,
+        sort_by,
+        sort_dir,
       }) => ({
         url: `students/${academic_session}/${class_id}?page=${page}&student_meta=${student_meta}${
           search ? `&search=${encodeURIComponent(search)}` : ""
-        }`,
+        }${sort_by ? `&sort_by=${sort_by}&sort_dir=${sort_dir ?? "asc"}` : ""}`,
         method: "GET",
       }),
     }),

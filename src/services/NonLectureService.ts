@@ -10,6 +10,8 @@ export interface NonLecturePlanRowData {
   lesson_plan_number?: string | null;
   sl_no?: string | null;
   competency?: string | null;
+  /** 1st-year sheet only */
+  specific_competency?: string | null;
   miller?: string | null;
   content?: string | null;
   outcome?: string | null;
@@ -76,9 +78,22 @@ export interface NonLecturePlanView {
     total_hours?: number;
     session_label?: string;
     heading: string;
+    /** 1st-year plans use their own sheet layout */
+    is_first_year?: boolean;
     teachers: string[];
   };
   topics: NonLecturePlanTopicData[];
+  /** each lesson plan (a number, or a topic whose rows have none) and whether it can be exported */
+  lesson_plans?: {
+    key: string;
+    lesson_plan_number: string | null;
+    topics: string[];
+    rows_total: number;
+    rows_covered: number;
+    ready: boolean;
+    /** the same, for each batch on its own */
+    batches: { batch: string; rows_covered: number; ready: boolean }[];
+  }[];
   batches?: string[];
   summary: {
     topics: number;
@@ -576,14 +591,17 @@ export async function downloadNonLecturePlanTemplate(templateId?: number) {
 export async function exportNonLecturePlan(
   templateId: number,
   format: "xlsx" | "pdf",
-  options: { lp_number?: string; topic_id?: number } = {}
+  options: { lp_number?: string; topic_id?: number; lesson_plan?: string; batch?: string } = {}
 ) {
   const response = await ApiService.get(`non-lecture-templates/${templateId}/plan/export`, {
     responseType: "blob",
     params: { format, ...options },
     timeout: 60000,
   });
-  saveBlob(response.data, `non-lecture-lesson-plan.${format}`);
+  const part = options.lesson_plan
+    ? `-${options.lesson_plan.replace(":", "-")}${options.batch ? `-${options.batch.replace(/\W+/g, "-")}` : ""}`
+    : "";
+  saveBlob(response.data, `non-lecture-lesson-plan${part}.${format}`);
 }
 
 /** The non-lecture plans of a subject, as the teacher of a timetable period may log against them. */

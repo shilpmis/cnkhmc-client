@@ -19,10 +19,10 @@ export const UserManagementApi = createApi({
   endpoints: (builder) => ({
     fetchManagementUsers: builder.query<
       { data: User[]; meta: PageMeta },
-      { type: "management" | "staff"; school_id: number; page: number }
+      { type: "management" | "staff"; school_id: number; page: number; search?: string; status?: string }
     >({
-      query: ({ type, school_id, page = 1 }) => ({
-        url: `users?type=${type}&page=${page}`,
+      query: ({ type, school_id, page = 1, search, status }) => ({
+        url: `users?type=${type}&page=${page}${search ? `&search=${encodeURIComponent(search)}` : ""}${status ? `&status=${status}` : ""}`,
         method: "GET",
       }),
     }),
@@ -51,10 +51,10 @@ export const UserManagementApi = createApi({
     }),
     fetchOnBoardedUser: builder.query<
       { data: User[]; meta: PageMeta },
-      { page: number; school_id?: number; staff_category?: string }
+      { page: number; school_id?: number; staff_category?: string; search?: string; status?: string }
     >({
-      query: ({ page = 1, staff_category }) => ({
-        url: `users?type=staff&page=${page}${staff_category && staff_category !== "all" ? `&staff_category=${staff_category}` : ""}`,
+      query: ({ page = 1, staff_category, search, status }) => ({
+        url: `users?type=staff&page=${page}${staff_category && staff_category !== "all" ? `&staff_category=${staff_category}` : ""}${search ? `&search=${encodeURIComponent(search)}` : ""}${status ? `&status=${status}` : ""}`,
         method: "GET",
       }),
     }),

@@ -4,14 +4,13 @@ import { timetableSubjectLabel } from "@/utils/subjectLabel"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { BookOpen, Users, Dumbbell, Coffee, Beaker, Clock, Presentation, Edit, ClipboardList } from "lucide-react"
+import { BookOpen, Users, Dumbbell, Coffee, Beaker, Clock, Presentation, ClipboardList } from "lucide-react"
 import { useTranslation } from "@/redux/hooks/useTranslation"
 import { useLazyGetSubjectsForDivisionQuery } from "@/services/subjects"
 import { useLazyGetAllTeachingStaffQuery } from "@/services/StaffService"
 import type { SubjectDivisionMaster } from "@/types/subjects"
 import type { StaffType } from "@/types/staff"
 import LogLectureDialog from "@/components/TimeTable/LogLectureDialog"
-import EditPeriodDialog from "@/components/TimeTable/EditPeriodDialog"
 import { TimeTableConfigForSchool, PeriodsConfig } from "@/types/subjects"
 
 interface TimetableWeekViewProps {
@@ -31,8 +30,6 @@ export default function TimetableWeekView({ timetableConfig, divisionId, days }:
   const [isLogDialogOpen, setIsLogDialogOpen] = useState(false)
   const [selectedPeriod, setSelectedPeriod] = useState<any>(null)
 
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
-  const [periodToEdit, setPeriodToEdit] = useState<PeriodsConfig | null>(null)
 
   // Load subjects and staff data
   useEffect(() => {
@@ -262,18 +259,6 @@ export default function TimetableWeekView({ timetableConfig, divisionId, days }:
                         </span>
                       ) : <span />}
 
-                      {/* Quick Edit Icon */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPeriodToEdit(period)
-                          setIsEditDialogOpen(true)
-                        }}
-                        className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-black/5"
-                        title={t("edit_period") || "Edit Period"}
-                      >
-                        <Edit className="h-3 w-3" />
-                      </button>
                     </div>
                     
                     <div className="flex flex-col gap-0.5 items-center text-center">
@@ -314,18 +299,6 @@ export default function TimetableWeekView({ timetableConfig, divisionId, days }:
                       )}
                       
                       <div className="flex items-center justify-center gap-2 mt-1 w-full">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPeriodToEdit(period);
-                            setIsEditDialogOpen(true);
-                          }}
-                          className="text-[10px] text-gray-500 hover:text-gray-800 flex items-center justify-center font-medium"
-                        >
-                          <Edit className="h-2.5 w-2.5 mr-0.5" />
-                          {t("edit") || "Edit"}
-                        </button>
-
                         {!period.is_free_period && !period.is_library && !period.is_seminar && period.subjects_division_masters_id && (
                           <button 
                             type="button"
@@ -375,15 +348,6 @@ export default function TimetableWeekView({ timetableConfig, divisionId, days }:
           <tbody>{dayRows}</tbody>
         </table>
       </div>
-
-      <EditPeriodDialog
-        isOpen={isEditDialogOpen}
-        onOpenChange={setIsEditDialogOpen}
-        period={periodToEdit}
-        timetableConfig={timetableConfig}
-        subjects={subjects}
-        staff={staff}
-      />
 
       <LogLectureDialog 
         isOpen={isLogDialogOpen}

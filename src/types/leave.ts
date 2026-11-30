@@ -56,7 +56,61 @@ export interface LeavePolicy {
   };
 }
 
+export interface LeaveApprovalStep {
+  step_order: number
+  approver_staff_id: number
+  approver_name: string
+  approver_designation: string
+  status: "pending" | "approved" | "rejected"
+  remarks: string | null
+  actioned_at: string | null
+  /** set when an admin decided in the approver's place */
+  actioned_by_name: string | null
+}
+
+export interface LeaveApprover {
+  step_order: number
+  approver_staff_id: number
+  approver_name: string
+  approver_designation: string
+  has_login: boolean
+}
+
+export interface ApprovalTreeStaff {
+  id: number
+  name: string
+  employee_code: string | null
+  designation: string
+  department: string
+  has_login: boolean
+  /** who approves this person's leave; null at the top of a tree or when not placed */
+  approver_id: number | null
+}
+
+export interface MyLeaveApproval {
+  id: number
+  uuid: string
+  academic_session_id: number
+  from_date: string
+  to_date: string
+  number_of_days: string
+  reason: string
+  status: "pending" | "approved" | "rejected" | "cancelled"
+  leave_type_name: string
+  staff_id: number
+  first_name: string
+  middle_name: string | null
+  last_name: string
+  my_decision: "pending" | "approved" | "rejected"
+  approvals: LeaveApprovalStep[]
+  can_act: boolean
+}
+
 export interface LeaveApplication {
+  /** approval steps, when the staff member has assigned approvers */
+  approvals?: LeaveApprovalStep[]
+  /** false when the request waits for someone else; undefined without assigned approvers */
+  can_act?: boolean
    uuid: string,
    leave_type_id: number,
    approved_by: number |null,

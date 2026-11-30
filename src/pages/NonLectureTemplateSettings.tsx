@@ -16,6 +16,7 @@ import {
 } from "@/services/NonLectureService"
 import NonLecturePdfConfigurator from "@/components/Settings/NonLecturePdfConfigurator"
 import NonLecturePlanEditor from "@/components/NonLecture/NonLecturePlanEditor"
+import { useNonLecturePermissions } from "@/components/NonLecture/useNonLecturePermissions"
 import { useGetDepartmentsQuery } from "@/services/DepartmentService"
 import { useGetAcademicClassesQuery } from "@/services/AcademicService"
 import { useGetAllSubjectsQuery } from "@/services/subjects"
@@ -140,6 +141,7 @@ const planHours = (t: { teaching_hours?: number | null; total_hours?: number | n
 
 export default function NonLectureTemplateSettings() {
   const { toast } = useToast()
+  const { canCreate, canUpdate, canDelete, viewOnly } = useNonLecturePermissions()
   const user = useAppSelector(selectCurrentUser)
   const schoolId = user?.school_id || 1
   const currentAcademicSession = useAppSelector(selectActiveAccademicSessionsForSchool)
@@ -1187,13 +1189,20 @@ export default function NonLectureTemplateSettings() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button
-            onClick={() => handleOpenTemplateDialog()}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-md gap-2"
-          >
-            <Plus className="h-4 w-4" />
-            New Non-Lecture Template
-          </Button>
+          {viewOnly && (
+            <Badge variant="outline" className="gap-1.5 border-amber-200 bg-amber-50 px-3 py-1.5 text-amber-700">
+              <Eye className="h-3.5 w-3.5" /> View only
+            </Badge>
+          )}
+          {canCreate && (
+            <Button
+              onClick={() => handleOpenTemplateDialog()}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-md gap-2"
+            >
+              <Plus className="h-4 w-4" />
+              New Non-Lecture Template
+            </Button>
+          )}
         </div>
       </div>
 
@@ -1346,14 +1355,16 @@ export default function NonLectureTemplateSettings() {
                             <Users className="h-3.5 w-3.5 text-indigo-500" />
                             Assigned Faculty ({activeConfigTemplate.assignments?.length || 0})
                           </Label>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-6 text-[11px] text-indigo-600 p-0 hover:bg-transparent hover:underline"
-                            onClick={() => handleOpenAssignDialog(activeConfigTemplate)}
-                          >
-                            + Assign
-                          </Button>
+                          {canUpdate && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 text-[11px] text-indigo-600 p-0 hover:bg-transparent hover:underline"
+                              onClick={() => handleOpenAssignDialog(activeConfigTemplate)}
+                            >
+                              + Assign
+                            </Button>
+                          )}
                         </div>
 
                         {activeConfigTemplate.assignments && activeConfigTemplate.assignments.length > 0 ? (
@@ -1371,14 +1382,16 @@ export default function NonLectureTemplateSettings() {
                                     {assign.batch_name || "All Batches"} • {assign.staff?.employee_code}
                                   </p>
                                 </div>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className="h-5 w-5 p-0 text-red-500 hover:text-red-700"
-                                  onClick={() => handleRemoveAssignment(assign.id)}
-                                >
-                                  ×
-                                </Button>
+                                {canUpdate && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-5 w-5 p-0 text-red-500 hover:text-red-700"
+                                    onClick={() => handleRemoveAssignment(assign.id)}
+                                  >
+                                    ×
+                                  </Button>
+                                )}
                               </div>
                             ))}
                           </div>
@@ -1504,25 +1517,29 @@ export default function NonLectureTemplateSettings() {
                         </div>
 
                         <div className="flex items-center gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="gap-1.5 text-xs border-indigo-200 text-indigo-700 hover:bg-indigo-50"
-                            onClick={() => handleOpenAssignDialog(activeConfigTemplate)}
-                          >
-                            <Users className="h-3.5 w-3.5" />
-                            Assign Faculty
-                          </Button>
+                          {canUpdate && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="gap-1.5 text-xs border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+                              onClick={() => handleOpenAssignDialog(activeConfigTemplate)}
+                            >
+                              <Users className="h-3.5 w-3.5" />
+                              Assign Faculty
+                            </Button>
+                          )}
 
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="gap-1.5 text-xs"
-                            onClick={() => handleOpenTemplateDialog(activeConfigTemplate)}
-                          >
-                            <Edit className="h-3.5 w-3.5" />
-                            Edit Template
-                          </Button>
+                          {canUpdate && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="gap-1.5 text-xs"
+                              onClick={() => handleOpenTemplateDialog(activeConfigTemplate)}
+                            >
+                              <Edit className="h-3.5 w-3.5" />
+                              Edit Template
+                            </Button>
+                          )}
 
                           <Button
                             variant="outline"
@@ -1534,14 +1551,16 @@ export default function NonLectureTemplateSettings() {
                             PDF Format
                           </Button>
 
-                          <Button
-                            size="sm"
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5 text-xs shadow-xs"
-                            onClick={() => setIsQuickTopicDialogOpen(true)}
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                            Add Unit / Topic
-                          </Button>
+                          {canUpdate && (
+                            <Button
+                              size="sm"
+                              className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5 text-xs shadow-xs"
+                              onClick={() => setIsQuickTopicDialogOpen(true)}
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              Add Unit / Topic
+                            </Button>
+                          )}
                         </div>
                       </div>
                     </CardHeader>
@@ -1608,21 +1627,23 @@ export default function NonLectureTemplateSettings() {
                                     {tp.learning_objectives || tp.learningObjectives || "—"}
                                   </TableCell>
                                   <TableCell className="text-center">
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      className="h-7 w-7 p-0 text-red-500 hover:bg-red-50"
-                                      onClick={() => handleDeleteTopicFromTemplate(tp.id)}
-                                    >
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                    </Button>
+                                    {canUpdate && (
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-7 w-7 p-0 text-red-500 hover:bg-red-50"
+                                        onClick={() => handleDeleteTopicFromTemplate(tp.id)}
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </Button>
+                                    )}
                                   </TableCell>
                                 </TableRow>
                               ))
                             ) : (
                               <TableRow>
                                 <TableCell colSpan={6} className="text-center py-10 text-xs text-gray-400">
-                                  No curriculum topics defined yet. Click &quot;Add Unit / Topic&quot; above to add units.
+                                  No curriculum topics defined yet. {canUpdate && <>Click &quot;Add Unit / Topic&quot; above to add units.</>}
                                 </TableCell>
                               </TableRow>
                             )}
@@ -1715,14 +1736,16 @@ export default function NonLectureTemplateSettings() {
                                       )}
                                     </TableCell>
                                     <TableCell className="text-center">
-                                      <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-7 w-7 p-0 text-red-500 hover:bg-red-50"
-                                        onClick={() => handleDeleteLogEntry(l.id)}
-                                      >
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                      </Button>
+                                      {canDelete && (
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          className="h-7 w-7 p-0 text-red-500 hover:bg-red-50"
+                                          onClick={() => handleDeleteLogEntry(l.id)}
+                                        >
+                                          <Trash2 className="h-3.5 w-3.5" />
+                                        </Button>
+                                      )}
                                     </TableCell>
                                   </TableRow>
                                 ))}
@@ -1897,10 +1920,12 @@ export default function NonLectureTemplateSettings() {
                   Create non-lecture curriculum templates for bedside clinics, hospital postings, practicals, or
                   tutorials.
                 </p>
-                <Button onClick={() => handleOpenTemplateDialog()} className="mt-2 bg-indigo-600 hover:bg-indigo-700">
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create First Template
-                </Button>
+                {canCreate && (
+                  <Button onClick={() => handleOpenTemplateDialog()} className="mt-2 bg-indigo-600 hover:bg-indigo-700">
+                    <Plus className="h-4 w-4 mr-2" />
+                    Create First Template
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ) : (
@@ -1984,14 +2009,16 @@ export default function NonLectureTemplateSettings() {
                             <span className="font-semibold text-gray-700 flex items-center gap-1">
                               <Users className="h-3.5 w-3.5 text-indigo-500" /> Assigned ({template.assignments?.length || 0})
                             </span>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-6 text-xs text-indigo-600 p-0 hover:bg-transparent hover:underline"
-                              onClick={() => handleOpenAssignDialog(template)}
-                            >
-                              + Assign
-                            </Button>
+                            {canUpdate && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 text-xs text-indigo-600 p-0 hover:bg-transparent hover:underline"
+                                onClick={() => handleOpenAssignDialog(template)}
+                              >
+                                + Assign
+                              </Button>
+                            )}
                           </div>
 
                           {template.assignments && template.assignments.length > 0 ? (
@@ -2064,23 +2091,27 @@ export default function NonLectureTemplateSettings() {
                           </DropdownMenuContent>
                         </DropdownMenu>
 
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="text-xs h-8 w-8 p-0"
-                          onClick={() => handleOpenTemplateDialog(template)}
-                        >
-                          <Edit className="h-3.5 w-3.5" />
-                        </Button>
+                        {canUpdate && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="text-xs h-8 w-8 p-0"
+                            onClick={() => handleOpenTemplateDialog(template)}
+                          >
+                            <Edit className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
 
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          className="text-xs h-8 w-8 p-0"
-                          onClick={() => setDeleteConfirmId(template.id)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+                        {canDelete && (
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            className="text-xs h-8 w-8 p-0"
+                            onClick={() => setDeleteConfirmId(template.id)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
                       </div>
                     </CardFooter>
                   </Card>
@@ -2100,6 +2131,7 @@ export default function NonLectureTemplateSettings() {
             selectedTemplateId={selectedConfigTemplateId}
             onSelectTemplateId={setSelectedConfigTemplateId}
             onExportPdf={handleExportLoggedSessionsPDF}
+            canSave={canUpdate}
           />
         </TabsContent>
       </Tabs>

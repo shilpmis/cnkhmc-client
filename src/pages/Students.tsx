@@ -129,7 +129,14 @@ export const Students: React.FC = () => {
   const CurrentAcademicSessionForSchool = useAppSelector(selectActiveAccademicSessionsForSchool)
 
   const [getAcademicClasses] = useLazyGetAcademicClassesQuery()
-  const [getStudentForClass, { data: studentDataForSelectedClass ,isLoading : isStudentsLoading }] = useLazyFetchStudentForClassQuery()
+  const [queryStudentsForClass, { data: studentDataForSelectedClass ,isLoading : isStudentsLoading }] = useLazyFetchStudentForClassQuery()
+  // Column sort of the batch allocation table. It is applied by the server, so every list request carries it.
+  const [studentSort, setStudentSort] = useState<{ sort_by: string; sort_dir: "asc" | "desc" } | null>(null)
+  const studentSortRef = useRef(studentSort)
+  const getStudentForClass = useCallback(
+    (args: Parameters<typeof queryStudentsForClass>[0]) => queryStudentsForClass({ ...studentSortRef.current, ...args }),
+    [queryStudentsForClass],
+  )
   const [getSingleStudent, { data: studentDataForEditStudent, isLoading: isStudentForEditLoading, isError }] =
     useLazyFetchSingleStundetQuery()
 
@@ -533,6 +540,30 @@ export const Students: React.FC = () => {
       }
     },
     [setCurrentPage, selectedDivision, getStudentForClass, SelectedSession, debouncedSearch],
+  )
+
+  // Click on a column: sort the whole class by it (again to reverse), starting from page 1
+  const handleStudentSort = useCallback(
+    (field: string) => {
+      const current = studentSortRef.current
+      const next = {
+        sort_by: field,
+        sort_dir: current?.sort_by === field && current.sort_dir === "asc" ? ("desc" as const) : ("asc" as const),
+      }
+      studentSortRef.current = next
+      setStudentSort(next)
+      setCurrentPage(1)
+      sessionStorage.setItem(SESSION_SELECTED_PAGE_KEY, "1")
+      if (selectedDivision && SelectedSession) {
+        getStudentForClass({
+          class_id: selectedDivision.id,
+          academic_session: SelectedSession,
+          page: 1,
+          search: debouncedSearch || undefined,
+        })
+      }
+    },
+    [selectedDivision, SelectedSession, debouncedSearch, getStudentForClass],
   )
 
   // Get all unique fields from the parsed data
@@ -1157,6 +1188,9 @@ export const Students: React.FC = () => {
             ) : (
               studentDataForSelectedClass && listedStudentForSelectedClass && (
                 <StudentBatchAllocation
+                  sortField={studentSort?.sort_by ?? null}
+                  sortDirection={studentSort?.sort_dir ?? "asc"}
+                  onSort={handleStudentSort}
                   filteredStudents={filteredStudents}
                   PageDetailsForStudents={paginationDataForSelectedClass}
                   onPageChange={handlePageChange}

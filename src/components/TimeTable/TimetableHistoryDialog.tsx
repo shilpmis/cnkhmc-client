@@ -39,6 +39,7 @@ import { useTranslation } from "@/redux/hooks/useTranslation"
 import { useToast } from "@/hooks/use-toast"
 import {
   useGetTimetableVersionsQuery,
+  useLazyGetTimetableVersionDetailQuery,
   useSaveTimetableVersionMutation,
   useRestoreTimetableVersionMutation,
   useDeleteTimetableVersionMutation,
@@ -82,6 +83,17 @@ export default function TimetableHistoryDialog({
   const [selectedVersionToRestore, setSelectedVersionToRestore] = useState<any>(null)
   const [selectedVersionToDelete, setSelectedVersionToDelete] = useState<any>(null)
   const [previewVersion, setPreviewVersion] = useState<any>(null)
+  const [loadVersionDetail, { isFetching: loadingPreview }] = useLazyGetTimetableVersionDetailQuery()
+  // the list has no snapshots: the one being viewed is loaded on its own
+  const openPreview = async (ver: any) => {
+    setPreviewVersion(ver)
+    try {
+      const detail = await loadVersionDetail({ version_id: ver.id }).unwrap()
+      setPreviewVersion((current: any) => (current?.id === ver.id ? { ...ver, ...detail } : current))
+    } catch {
+      toast({ variant: "destructive", title: t("error") || "Error", description: "Could not load this version." })
+    }
+  }
 
   const handleSaveNewVersion = async () => {
     if (!divisionId || !academicSessionId) return
@@ -376,7 +388,7 @@ export default function TimetableHistoryDialog({
                               variant="outline"
                               size="sm"
                               className="h-8 text-xs gap-1.5 hover:bg-primary/10 hover:text-primary"
-                              onClick={() => setPreviewVersion(ver)}
+                              onClick={() => openPreview(ver)}
                             >
                               <Eye className="h-3.5 w-3.5" />
                               {t("view") || "View"}
@@ -519,11 +531,13 @@ export default function TimetableHistoryDialog({
           <div className="space-y-3 py-2">
             <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
               {t("periods_in_snapshot") || "Periods in Snapshot"} (
-              {Array.isArray(previewVersion?.version_data) ? previewVersion?.version_data.length : 0})
+              {Array.isArray(previewVersion?.version_data) ? previewVersion?.version_data.length : previewVersion?.total_periods || 0})
             </div>
 
             <div className="max-h-[350px] overflow-y-auto space-y-1.5 border rounded-md p-3 bg-muted/10">
-              {Array.isArray(previewVersion?.version_data) && previewVersion.version_data.length > 0 ? (
+              {loadingPreview && !Array.isArray(previewVersion?.version_data) ? (
+                <p className="py-6 text-center text-xs text-muted-foreground">Loading…</p>
+              ) : Array.isArray(previewVersion?.version_data) && previewVersion.version_data.length > 0 ? (
                 previewVersion.version_data.map((p: any, idx: number) => (
                   <div
                     key={idx}

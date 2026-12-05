@@ -76,7 +76,8 @@ export const StaffApi = createApi({
     }),
     getAllTeachingStaff: builder.query<StaffType[],{ academic_sessions: number;}>({
       query: ({ academic_sessions }) => ({
-        url: `staff?type=${"teaching"}&academic_sessions=${academic_sessions}&alldata=true`,
+        // with_medical: hospital doctors can be given subjects and lectures too
+        url: `staff?type=${"teaching"}&academic_sessions=${academic_sessions}&alldata=true&with_medical=true`,
         method: "GET",
       }),
     }),

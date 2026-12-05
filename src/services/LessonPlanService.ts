@@ -29,8 +29,12 @@ class LessonPlanService {
    * Syllabus a timetable period is logged against: subject and session come from the period itself,
    * so a lecture always counts towards the session it was taught in.
    */
-  static async getLessonPlanForPeriod(periodsConfigId: number, subjectId?: number) {
-    const query = subjectId ? `?subjectId=${subjectId}` : ''
+  static async getLessonPlanForPeriod(periodsConfigId: number, subjectId?: number, date?: string) {
+    // with the date, a proxy teacher gets the plan of the subject they were given for this period
+    const params = new URLSearchParams()
+    if (subjectId) params.set('subjectId', String(subjectId))
+    if (date) params.set('date', date)
+    const query = params.toString() ? `?${params}` : ''
     return ApiService.get(`lesson-plans/for-period/${periodsConfigId}${query}`);
   }
 

@@ -39,6 +39,8 @@ export default function TeacherDashboard() {
   
   const [availability, setAvailability] = useState<any>(null)
   const [coverageReports, setCoverageReports] = useState<any[]>([])
+  // this week: periods taken as proxy for an absent teacher, and own periods given to a proxy
+  const [proxies, setProxies] = useState<{ covering: any[]; given_away: any[]; duties: any[] }>({ covering: [], given_away: [], duties: [] })
 
   // Non-Lecture Sessions state
   const [selectedNonLectureAssignment, setSelectedNonLectureAssignment] = useState<NonLectureAssignment | null>(null)
@@ -169,11 +171,23 @@ export default function TeacherDashboard() {
   const fetchTimetable = async () => {
     try {
       setIsLoading(true)
-      const [timetableRes, availabilityRes, coverageRes] = await Promise.allSettled([
+      const monday = startOfWeek(new Date(), { weekStartsOn: 1 })
+      const [timetableRes, availabilityRes, coverageRes, proxyRes] = await Promise.allSettled([
         TeacherService.getMyTimetable(currentAcademicSession!.id),
         TeacherService.getMyAvailability(currentAcademicSession!.id),
-        LessonPlanService.getAllCoverageReports(currentAcademicSession!.id)
+        LessonPlanService.getAllCoverageReports(currentAcademicSession!.id),
+        TeacherService.getMyProxies(format(monday, "yyyy-MM-dd"), format(addDays(monday, 5), "yyyy-MM-dd")),
       ])
+
+      if (proxyRes.status === "fulfilled") {
+        setProxies({
+          covering: proxyRes.value.data?.covering || [],
+          given_away: proxyRes.value.data?.given_away || [],
+          duties: proxyRes.value.data?.duties || [],
+        })
+      } else {
+        setProxies({ covering: [], given_away: [], duties: [] })
+      }
 
       if (timetableRes.status === 'fulfilled') {
         setTimetable(timetableRes.value.data)
@@ -217,10 +231,17 @@ export default function TeacherDashboard() {
     setIsLogDialogOpen(true)
   }
 
+  // own periods of the day, plus periods covered as proxy on that date
   const getDayPeriods = (dayValue: string) => {
-    return timetable.filter(p => p.period_config_class_day.day === dayValue)
+    const date = format(addDays(startOfWeek(new Date(), { weekStartsOn: 1 }), Math.max(0, days.findIndex((d) => d.value === dayValue))), "yyyy-MM-dd")
+    const covering = proxies.covering.filter((p) => p.proxy?.date === date)
+    return [...timetable.filter(p => p.period_config_class_day.day === dayValue), ...covering]
       .sort((a, b) => a.period_order - b.period_order)
   }
+  /** Own period given to a proxy on the active date */
+  const givenAwayOn = (period: any) =>
+    !period.proxy &&
+    proxies.given_away.find((g) => g.periods_config_id === period.id && g.date === format(getActiveDateObj(), "yyyy-MM-dd"))
 
   if (isLoading) {
     return (
@@ -229,6 +250,21 @@ export default function TeacherDashboard() {
       </div>
     )
   }
+
+  // Non-lecture plans for the chosen day: those whose subject is on the teacher's timetable that day (own
+  // periods not given to a proxy, and periods covered as proxy). A plan not linked to a subject can't be put on
+  // the timetable, so it is always listed.
+  const activeDateKey = format(getActiveDateObj(), "yyyy-MM-dd")
+  const daySubjectIds = new Set(
+    (activeClosure ? [] : getDayPeriods(activeDay))
+      .filter((p) => !givenAwayOn(p))
+      .map((p) => Number(p.period_config_subject?.subject_id))
+      .filter(Boolean),
+  )
+  const dayNonLectureSessions = assignedNonLectureSessions.filter((a) =>
+    a.template?.subject_id ? daySubjectIds.has(Number(a.template.subject_id)) : true,
+  )
+  const activeDayLabel = days.find((d) => d.value === activeDay)?.label || ""
 
   const warnings: Array<{ subjectName: string; required: number; projected: number }> = []
   if (availability?.projectedAvailablePeriods && coverageReports.length > 0) {
@@ -320,6 +356,19 @@ export default function TeacherDashboard() {
           </div>
         </CardHeader>
         <CardContent className="p-6">
+          {proxies.duties
+            .filter((d) => d.date === format(getActiveDateObj(), "yyyy-MM-dd"))
+            .map((d) => (
+              <Alert key={d.id} className="mb-4 border-amber-200 bg-amber-50 text-amber-900">
+                <AlertTriangle className="h-4 w-4 text-amber-600" />
+                <AlertTitle className="text-sm font-semibold">
+                  {d.duty_type} from {d.start_time} to {d.end_time}
+                </AlertTitle>
+                <AlertDescription className="text-xs">
+                  {d.notes ? `${d.notes}. ` : ""}Your periods in this time are taken by proxy teachers when assigned.
+                </AlertDescription>
+              </Alert>
+            ))}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {activeClosure ? (
               <div className="col-span-full py-12 text-center">
@@ -334,8 +383,12 @@ export default function TeacherDashboard() {
             ) : getDayPeriods(activeDay).length > 0 ? (
               getDayPeriods(activeDay).map((period) => {
                 const periodClosure = closureOn(getActiveDateObj(), period.period_config_class_day?.class?.class)
+                const givenAway = givenAwayOn(period)
                 return (
-                <Card key={period.id} className="relative group hover:shadow-lg transition-all duration-300 border-l-4 border-l-blue-500">
+                <Card
+                  key={`${period.id}-${period.proxy ? "proxy" : "own"}`}
+                  className={`relative group hover:shadow-lg transition-all duration-300 border-l-4 ${period.proxy ? "border-l-amber-500" : givenAway ? "border-l-gray-300 opacity-70" : "border-l-blue-500"}`}
+                >
                   <CardHeader className="pb-2">
                     <div className="flex items-center justify-between">
                       <Badge variant="secondary" className="bg-blue-50 text-blue-700 font-bold">
@@ -353,6 +406,19 @@ export default function TeacherDashboard() {
                       <BookOpen className="h-3.5 w-3.5" />
                       {period.period_config_class_day?.class?.class}
                     </CardDescription>
+                    {period.proxy && (
+                      <Badge className="mt-1 w-fit bg-amber-100 text-amber-800 hover:bg-amber-100">
+                        Proxy for {period.proxy.original_name || "another teacher"}
+                        {period.proxy.own_subject_name && period.proxy.subject_name && period.proxy.own_subject_name !== period.proxy.subject_name
+                          ? ` (instead of ${period.proxy.own_subject_name})`
+                          : ""}
+                      </Badge>
+                    )}
+                    {givenAway && (
+                      <Badge variant="outline" className="mt-1 w-fit text-gray-600">
+                        Taken by {givenAway.proxy_name || "a proxy"} today
+                      </Badge>
+                    )}
                   </CardHeader>
                   <CardContent className="pb-4">
                     <div className="flex items-center text-sm text-gray-500 mb-4">
@@ -360,12 +426,12 @@ export default function TeacherDashboard() {
                       {period.lab?.name || t("regular_classroom")}
                     </div>
                     <Button
-                      className={`w-full text-white shadow-sm ${isFutureActiveDate() || periodClosure ? 'bg-gray-400 hover:bg-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'}`}
+                      className={`w-full text-white shadow-sm ${isFutureActiveDate() || periodClosure || givenAway ? 'bg-gray-400 hover:bg-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'}`}
                       onClick={() => handleOpenLogDialog(period)}
-                      disabled={isFutureActiveDate() || Boolean(periodClosure)}
+                      disabled={isFutureActiveDate() || Boolean(periodClosure) || Boolean(givenAway)}
                     >
                       <ClipboardList className="h-4 w-4 mr-2" />
-                      {periodClosure ? `${periodClosure.title} - no logging` : isFutureActiveDate() ? t("Future Date") : t("log_activity")}
+                      {periodClosure ? `${periodClosure.title} - no logging` : givenAway ? "Logged by the proxy" : isFutureActiveDate() ? t("Future Date") : t("log_activity")}
                     </Button>
                   </CardContent>
                 </Card>
@@ -416,28 +482,32 @@ export default function TeacherDashboard() {
                 <ClipboardList className="h-3.5 w-3.5" />
                 View All Logs Report
               </Button>
-              {assignedNonLectureSessions.length > 0 && (
+              {dayNonLectureSessions.length > 0 && (
                 <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200">
-                  {assignedNonLectureSessions.length} Assigned Session{assignedNonLectureSessions.length > 1 ? "s" : ""}
+                  {dayNonLectureSessions.length} on {activeDayLabel}
                 </Badge>
               )}
             </div>
           </div>
         </CardHeader>
         <CardContent className="p-6">
-          {assignedNonLectureSessions.length === 0 ? (
+          {dayNonLectureSessions.length === 0 ? (
             <div className="text-center py-8">
               <div className="mx-auto w-12 h-12 bg-indigo-50 rounded-full flex items-center justify-center mb-3">
                 <Layers className="h-6 w-6 text-indigo-400" />
               </div>
-              <h4 className="text-base font-semibold text-gray-800">No Non-Lecture Sessions Assigned</h4>
+              <h4 className="text-base font-semibold text-gray-800">
+                {assignedNonLectureSessions.length === 0 ? "No Non-Lecture Sessions Assigned" : `No Non-Lecture Sessions on ${activeDayLabel}`}
+              </h4>
               <p className="text-xs text-gray-500 max-w-sm mx-auto mt-1">
-                You currently do not have any non-lecture or clinical posting templates assigned to your account for this session.
+                {assignedNonLectureSessions.length === 0
+                  ? "You currently do not have any non-lecture or clinical posting templates assigned to your account for this session."
+                  : `None of your non-lecture subjects is on your timetable for ${activeDayLabel}. Pick another day above to log its work.`}
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {assignedNonLectureSessions.map((assign) => {
+              {dayNonLectureSessions.map((assign) => {
                 const logged = Number(assign.logged_hours || 0)
                 const target = Number(assign.target_hours || 0)
                 const pct = assign.completion_percentage || 0
@@ -497,16 +567,16 @@ export default function TeacherDashboard() {
                         <Button
                           size="sm"
                           className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs text-xs h-9"
-                          disabled={Boolean(closureOn(new Date(), assign.template?.class?.class))}
+                          disabled={isFutureActiveDate() || Boolean(closureOn(getActiveDateObj(), assign.template?.class?.class))}
                           onClick={() => {
                             setSelectedNonLectureAssignment(assign)
                             setIsNonLectureDialogOpen(true)
                           }}
                         >
                           <ClipboardList className="h-3.5 w-3.5 mr-1" />
-                          {closureOn(new Date(), assign.template?.class?.class)
-                            ? `${closureOn(new Date(), assign.template?.class?.class)?.title} - no logging`
-                            : "Log Work"}
+                          {closureOn(getActiveDateObj(), assign.template?.class?.class)
+                            ? `${closureOn(getActiveDateObj(), assign.template?.class?.class)?.title} - no logging`
+                            : isFutureActiveDate() ? t("Future Date") : "Log Work"}
                         </Button>
                       </div>
                     </CardContent>
@@ -522,6 +592,7 @@ export default function TeacherDashboard() {
         isOpen={isNonLectureDialogOpen}
         onOpenChange={setIsNonLectureDialogOpen}
         assignment={selectedNonLectureAssignment}
+        defaultDate={activeDateKey}
         onSuccess={() => refetchNonLecture()}
       />
 

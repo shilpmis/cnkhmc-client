@@ -131,7 +131,8 @@ export const Students: React.FC = () => {
   const [getAcademicClasses] = useLazyGetAcademicClassesQuery()
   const [queryStudentsForClass, { data: studentDataForSelectedClass ,isLoading : isStudentsLoading }] = useLazyFetchStudentForClassQuery()
   // Column sort of the batch allocation table. It is applied by the server, so every list request carries it.
-  const [studentSort, setStudentSort] = useState<{ sort_by: string; sort_dir: "asc" | "desc" } | null>(null)
+  // the class list (and batch allocation) opens in roll number order; a column click changes it
+  const [studentSort, setStudentSort] = useState<{ sort_by: string; sort_dir: "asc" | "desc" } | null>({ sort_by: "roll_number", sort_dir: "asc" })
   const studentSortRef = useRef(studentSort)
   const getStudentForClass = useCallback(
     (args: Parameters<typeof queryStudentsForClass>[0]) => queryStudentsForClass({ ...studentSortRef.current, ...args }),

@@ -27,6 +27,8 @@ interface LogNonLectureDialogProps {
   assignment: NonLectureAssignment | null
   /** The timetable period this diary entry is written from */
   periodsConfigId?: number
+  /** The date the dialog opens on (yyyy-MM-dd); today when not given */
+  defaultDate?: string
   onSuccess?: () => void
 }
 
@@ -35,6 +37,7 @@ export default function LogNonLectureDialog({
   onOpenChange,
   assignment,
   periodsConfigId,
+  defaultDate,
   onSuccess,
 }: LogNonLectureDialogProps) {
   const { t } = useTranslation()
@@ -57,7 +60,7 @@ export default function LogNonLectureDialog({
 
   useEffect(() => {
     if (isOpen && assignment) {
-      setDate(format(new Date(), "yyyy-MM-dd"))
+      setDate(defaultDate || format(new Date(), "yyyy-MM-dd"))
       // A class taught in batches: the teacher picks the batch, so nothing is logged against the wrong one
       setBatchName(assignment.batch_name && assignment.batch_name.toLowerCase() !== "all" ? assignment.batch_name : "")
       setHoursSpent(1)

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
-import { Loader2, AlertCircle, Calendar, Edit, Info, Eye, Wand2, Settings, Table, Trash2, RefreshCw, FileDown, History } from "lucide-react"
+import { Loader2, AlertCircle, Calendar, Edit, Info, Eye, Wand2, Settings, Table, Trash2, RefreshCw, FileDown, History, UserCheck } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { useTranslation } from "@/redux/hooks/useTranslation"
 import { useAppSelector } from "@/redux/hooks/useAppSelector"
@@ -27,6 +27,7 @@ import DayConfigurationView from "@/components/TimeTable/DayConfigurationView"
 import TimetableHistoryDialog from "@/components/TimeTable/TimetableHistoryDialog"
 import TimetableTerms from "@/components/TimeTable/TimetableTerms"
 import TimetableExportDialog from "@/components/TimeTable/TimetableExportDialog"
+import TimetableProxyDialog from "@/components/TimeTable/TimetableProxyDialog"
 import { useCan } from "@/permissions/useCan"
 import { format } from "date-fns"
 import {
@@ -69,6 +70,7 @@ function TimetableManagementContent() {
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [isExportDialogOpen, setIsExportDialogOpen] = useState(false)
+  const [isProxyDialogOpen, setIsProxyDialogOpen] = useState(false)
   const [isHistoryDialogOpen, setIsHistoryDialogOpen] = useState(false)
   const [selectedTermId, setSelectedTermId] = useState<number | null>(null)
 
@@ -422,6 +424,12 @@ function TimetableManagementContent() {
 
                   <div className="flex items-center space-x-2 flex-wrap gap-y-2">
                     {canEdit && (
+                      <Button variant="outline" onClick={() => setIsProxyDialogOpen(true)} className="gap-1.5">
+                        <UserCheck className="h-4 w-4" />
+                        Proxy Teachers
+                      </Button>
+                    )}
+                    {canEdit && (
                       <Button
                         variant="outline"
                         onClick={() => setIsHistoryDialogOpen(true)}
@@ -484,6 +492,12 @@ function TimetableManagementContent() {
                 selectedTermId={selectedTermId}
                 onSelectTerm={setSelectedTermId}
                 readOnly={!canEdit}
+              />
+
+              <TimetableProxyDialog
+                open={isProxyDialogOpen}
+                onOpenChange={setIsProxyDialogOpen}
+                academicSessionId={currentAcademicSession.id}
               />
 
               <TimetableExportDialog

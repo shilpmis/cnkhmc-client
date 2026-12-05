@@ -399,6 +399,14 @@ export const NonLectureApi = createApi({
       invalidatesTags: ["NonLectureTemplate", "NonLectureTeacherSession"],
     }),
 
+    deleteNonLectureTopic: builder.mutation<{ success: boolean; message?: string }, { template_id: number; topic_id: number }>({
+      query: ({ template_id, topic_id }) => ({
+        url: `non-lecture-templates/${template_id}/topics/${topic_id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["NonLectureTemplate", "NonLecturePlan", "NonLectureTeacherSession"],
+    }),
+
     assignTeachers: builder.mutation<
       { success: boolean; message?: string; data?: any },
       {
@@ -552,6 +560,7 @@ export const {
   useCreateNonLectureTemplateMutation,
   useUpdateNonLectureTemplateMutation,
   useDeleteNonLectureTemplateMutation,
+  useDeleteNonLectureTopicMutation,
   useAssignTeachersMutation,
   useRemoveAssignmentMutation,
   useGetMyAssignedSessionsQuery,
@@ -605,7 +614,11 @@ export async function exportNonLecturePlan(
 }
 
 /** The non-lecture plans of a subject, as the teacher of a timetable period may log against them. */
-export async function fetchNonLecturePlansForSubject(subjectId: number): Promise<NonLectureAssignment[]> {
-  const response = await ApiService.get(`non-lecture-templates/by-subject/${subjectId}`);
+export async function fetchNonLecturePlansForSubject(
+  subjectId: number,
+  /** the period and date being logged: a proxy teacher then sees every topic */
+  options: { periods_config_id?: number; date?: string } = {}
+): Promise<NonLectureAssignment[]> {
+  const response = await ApiService.get(`non-lecture-templates/by-subject/${subjectId}`, { params: options });
   return response.data?.data || [];
 }

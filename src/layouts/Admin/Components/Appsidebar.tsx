@@ -43,7 +43,8 @@ import { useTranslation } from "@/redux/hooks/useTranslation"
 import { cn } from "@/lib/utils"
 import { useState, useEffect } from "react"
 import { useAppSelector } from "@/redux/hooks/useAppSelector"
-import { selectAuthState, selectCurrentSchool } from "@/redux/slices/authSlice"
+import { selectActiveAccademicSessionsForSchool, selectAuthState, selectCurrentSchool } from "@/redux/slices/authSlice"
+import TeacherService from "@/services/TeacherService"
 import { Can } from "@/contexts/AbilityContext"
 
 interface SidebarItem {
@@ -55,12 +56,14 @@ interface SidebarItem {
   /** Roles that never see this item in the menu, even if they hold the permission */
   hiddenForRoles?: UserRole[]
   onlyForApprovers?: boolean
+  /** also shown to a Staff login that has periods in the timetable (e.g. a hospital doctor) */
+  alsoForStaffWithPeriods?: boolean
   /** shown to these roles, and to anyone holding requiredPermission */
   alsoForRoles?: UserRole[]
 }
 
 const SideBarItems: SidebarItem[] = [
-  { title: "teacher_dashboard", url: "/d/teacher/dashboard", icon: LayoutDashboard, requiredRole: UserRole.SCHOOL_TEACHER },
+  { title: "teacher_dashboard", url: "/d/teacher/dashboard", icon: LayoutDashboard, requiredRole: UserRole.SCHOOL_TEACHER, alsoForStaffWithPeriods: true },
   { title: "daily_diary", url: "/d/teacher/logs", icon: ClipboardList, requiredPermission: Permission.MARK_ATTENDANCE },
   {
     title: "student",
@@ -143,6 +146,19 @@ export default function AppSidebar({ isCollapsed }: AppSidebarProps) {
   const schoolState = useAppSelector(selectCurrentSchool)
   const [isPayrollExpanded, setIsPayrollExpanded] = useState(false)
   const { data: myApprovals } = useGetMyLeaveApprovalsQuery({ status: "waiting" })
+  const activeSession = useAppSelector(selectActiveAccademicSessionsForSchool)
+  const isStaffLogin = hasRole(UserRole.STAFF)
+  const [staffHasPeriods, setStaffHasPeriods] = useState(false)
+  useEffect(() => {
+    if (!isStaffLogin || !activeSession?.id) return
+    let alive = true
+    TeacherService.getMyTimetable(activeSession.id)
+      .then((res) => alive && setStaffHasPeriods(Array.isArray(res.data) && res.data.length > 0))
+      .catch(() => alive && setStaffHasPeriods(false))
+    return () => {
+      alive = false
+    }
+  }, [isStaffLogin, activeSession?.id])
 
   // Function to check if a menu item is active
   const isActive = (url: string) => {
@@ -227,7 +243,7 @@ export default function AppSidebar({ isCollapsed }: AppSidebarProps) {
                       return null
                     }
                   }
-                  if (item.requiredRole && !hasRole(item.requiredRole)) {
+                  if (item.requiredRole && !hasRole(item.requiredRole) && !(item.alsoForStaffWithPeriods && staffHasPeriods)) {
                     return null
                   }
                 }

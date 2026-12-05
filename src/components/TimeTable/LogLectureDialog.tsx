@@ -116,7 +116,7 @@ export default function LogLectureDialog({ isOpen, onOpenChange, period, subject
       const sId = propSubjectId || period.period_config_subject?.subject_id || period.subjects_division_masters_id
       if (sId) {
         fetchLessonPlan(sId)
-        fetchNonLecturePlansForSubject(Number(sId))
+        fetchNonLecturePlansForSubject(Number(sId), { periods_config_id: period?.id, date: date || format(new Date(), 'yyyy-MM-dd') })
           .then(setNonLecturePlans)
           .catch(() => setNonLecturePlans([]))
       } else {
@@ -133,7 +133,7 @@ export default function LogLectureDialog({ isOpen, onOpenChange, period, subject
       // the header: a 2023-24 lecture must only tick off 2023-24 topics.
       const knownSubjectId = Number(propSubjectId || period.period_config_subject?.subject_id) || undefined
       const response = period?.id
-        ? await LessonPlanService.getLessonPlanForPeriod(Number(period.id), knownSubjectId)
+        ? await LessonPlanService.getLessonPlanForPeriod(Number(period.id), knownSubjectId, date || format(new Date(), 'yyyy-MM-dd'))
         : await LessonPlanService.getLessonPlan(
             subjectId,
             currentAcademicSession?.id || period.academic_session_id || period.period_config_class_day?.class?.academic_session_id

@@ -212,7 +212,7 @@ export default function RootRoute() {
             <Route
               path="teacher/dashboard"
               element={
-                <PrivateRoute allowedRoles={[UserRole.SCHOOL_TEACHER, UserRole.HEAD_TEACHER]}>
+                <PrivateRoute allowedRoles={[UserRole.SCHOOL_TEACHER, UserRole.HEAD_TEACHER, UserRole.STAFF]}>
                   <TeacherDashboard />
                 </PrivateRoute>
               }

@@ -246,6 +246,15 @@ export const TimeTableApi = createApi({
             providesTags: ['TimetableVersions'],
         }),
 
+        // one version with its snapshot of periods (the version list leaves the snapshots out)
+        getTimetableVersionDetail: builder.query<any, { version_id: number }>({
+            query: ({ version_id }) => ({
+                url: `/timetable/version/detail/${version_id}`,
+                method: "GET",
+            }),
+            providesTags: ['TimetableVersions'],
+        }),
+
         restoreTimetableVersion: builder.mutation<any, { version_id: number }>({
             query: ({ version_id }) => ({
                 url: `/timetable/version/restore/${version_id}`,
@@ -316,6 +325,7 @@ export const {
     useSaveTimetableVersionMutation,
     useGetTimetableVersionsQuery,
     useLazyGetTimetableVersionsQuery,
+    useLazyGetTimetableVersionDetailQuery,
     useRestoreTimetableVersionMutation,
     useDeleteTimetableVersionMutation,
     useGetAcademicTermsQuery,
@@ -343,4 +353,4 @@ export const exportTimetablePDF = async (
     responseType: 'blob',
     timeout: 30000
   });
-}
+}

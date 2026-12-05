@@ -16,7 +16,7 @@ import { Download, FileDown, FileSpreadsheet, FileText, Loader2, Pencil, Plus, S
 import { useToast } from "@/hooks/use-toast"
 import { useGetAllTeachingStaffQuery } from "@/services/StaffService"
 import { useAppSelector } from "@/redux/hooks/useAppSelector"
-import { selectActiveAccademicSessionsForSchool } from "@/redux/slices/authSlice"
+import { useAcademicSession } from "@/contexts/PageAcademicSessionContext"
 import {
   useGetNonLecturePlanQuery,
   useSaveNonLecturePlanMutation,
@@ -97,7 +97,7 @@ function PlanEditorBody({ templateId, onSaved, onDirtyChange }: BodyProps) {
   const [savePlan, { isLoading: isSaving }] = useSaveNonLecturePlanMutation()
   const [uploadPlan, { isLoading: isUploading }] = useUploadNonLecturePlanMutation()
   const fileRef = useRef<HTMLInputElement>(null)
-  const currentAcademicSession = useAppSelector(selectActiveAccademicSessionsForSchool)
+  const currentAcademicSession = useAcademicSession()
   const { data: teachingStaff = [] } = useGetAllTeachingStaffQuery(
     { academic_sessions: currentAcademicSession?.id || new Date().getFullYear() },
     { skip: !currentAcademicSession }

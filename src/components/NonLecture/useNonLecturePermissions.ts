@@ -19,7 +19,7 @@ const MANAGER_ROLES = [
  * Non-Lecture Templates or System Settings. A view-only user gets false for all three.
  */
 export function useNonLecturePermissions() {
-  const { hasAnyRole } = useAuth()
+  const { hasAnyRole, user } = useAuth()
   const { canByTemplate } = useCan()
   const may = (action: PolicyAction) =>
     hasAnyRole(MANAGER_ROLES) || canByTemplate(action, "NonLecture") || canByTemplate(action, "SystemSettings")
@@ -27,5 +27,8 @@ export function useNonLecturePermissions() {
   const canCreate = may("create")
   const canUpdate = may("update")
   const canDelete = may("delete")
-  return { canCreate, canUpdate, canDelete, viewOnly: !canCreate && !canUpdate && !canDelete }
+  // Teacher accounts (role 6 / 10) are shown only the templates assigned to them, unless they may delete
+  // templates (e.g. Super Admin); the server enforces this (visibleNonLectureTemplateIds).
+  const onlyAssigned = [6, 10].includes(Number(user?.role_id)) && !canDelete
+  return { canCreate, canUpdate, canDelete, viewOnly: !canCreate && !canUpdate && !canDelete, onlyAssigned }
 }

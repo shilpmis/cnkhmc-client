@@ -1428,7 +1428,7 @@ export const UserManagement: React.FC = () => {
                   )}
                 />
 
-                {/* Granular Permission Templates Section  */}
+                {/* Granular Permission Templates Section */}
                 <div className="space-y-2 pt-2 border-t border-gray-100">
                   <Label className="text-xs font-bold text-gray-800 flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
@@ -1710,12 +1710,12 @@ export const UserManagement: React.FC = () => {
               </>
             )}
 
-            {/* Granular Permission Templates Section (AWS IAM Style) */}
+            {/* Granular Permission Templates Section */}
             <div className="space-y-2 pt-2 border-t border-gray-100">
               <Label className="text-xs font-bold text-gray-800 flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
                   <Key className="h-4 w-4 text-purple-600" />
-                  Granular Permission Templates (AWS IAM Style)
+                  Granular Permission Templates
                 </span>
                 <span className="text-[10px] text-gray-400 font-normal">Multi-select policies</span>
               </Label>
@@ -1880,12 +1880,12 @@ export const UserManagement: React.FC = () => {
               </div>
             )}
 
-            {/* Granular Permission Templates Section (AWS IAM Style) */}
+            {/* Granular Permission Templates Section */}
             <div className="space-y-2 pt-2 border-t border-gray-100">
               <Label className="text-xs font-bold text-gray-800 flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
                   <Key className="h-4 w-4 text-purple-600" />
-                  Granular Permission Templates (AWS IAM Style)
+                  Granular Permission Templates
                 </span>
                 <span className="text-[10px] text-gray-400 font-normal">Multi-select policies</span>
               </Label>
@@ -2017,7 +2017,7 @@ export const UserManagement: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Create Permission Template Dialog (AWS IAM Style) */}
+      {/* Create Permission Template Dialog*/}
       <Dialog
         open={isCreatePolicyDialogOpen}
         onOpenChange={(open) => {
@@ -2025,20 +2025,20 @@ export const UserManagement: React.FC = () => {
           if (!open) resetPolicyForm()
         }}
       >
-        <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] flex-col rounded-2xl sm:max-w-[600px]">
-          <DialogHeader className="pr-6 text-left">
-            <DialogTitle className="flex items-center gap-2 text-lg font-bold text-gray-900">
+        <DialogContent className="sm:max-w-[550px] rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg font-bold text-gray-9cd 00">
               <Sparkles className="h-5 w-5 text-purple-600" />
               {editingPolicyId !== null ? "Edit Permission Template" : "Create Permission Template"}
             </DialogTitle>
             <DialogDescription className="text-xs text-gray-500">
               {editingPolicyId !== null
                 ? "Change this template. The change applies to every user who has it."
-                : "Choose what this template allows. You can then give it to any number of users."}
+                : "Build a reusable granular permission template with action & subject rule statements."}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="-ml-1 -mr-3 min-h-0 flex-1 space-y-4 overflow-y-auto py-1 pl-1 pr-3">
+          <div className="space-y-4 py-2">
             <div className="space-y-1.5">
               <Label className="text-xs font-bold text-gray-700">Template Name <span className="text-red-500">*</span></Label>
               <Input
@@ -2060,122 +2060,102 @@ export const UserManagement: React.FC = () => {
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <Label className="text-xs font-bold text-gray-700">Permissions</Label>
-                  <p className="text-[11px] text-gray-500">Each rule allows one action on one module. Tick Deny to block it instead.</p>
-                </div>
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-bold text-gray-700">Rule Statements (Actions & Subjects)</Label>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={() => setNewPolicyRules((prev) => [...prev, { action: "read", subject: "Student" }])}
-                  className="h-8 shrink-0 gap-1 rounded-lg border-purple-200 text-xs font-semibold text-purple-700 hover:bg-purple-50"
+                  className="h-7 text-[11px] gap-1 border-purple-200 text-purple-700 hover:bg-purple-50 rounded-lg font-semibold"
                 >
                   <Plus className="h-3.5 w-3.5" /> Add Rule
                 </Button>
               </div>
 
-              <div className="space-y-2 rounded-xl border border-gray-200 bg-gray-50 p-2">
-                {newPolicyRules.map((rule, index) => {
-                  const selectedModule = MODULES.find((module) => module.id === rule.subject)
-                  const moduleName = rule.subject === "all" ? "All modules" : selectedModule?.label ?? rule.subject
-                  const covers = rule.subject === "all" ? "Every part of the system" : selectedModule?.covers
-
-                  return (
-                    <div key={index} className="rounded-lg border border-gray-200 bg-white p-3">
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
-                        <div className="min-w-0 space-y-1">
-                          <Label className="text-[10px] font-bold uppercase text-gray-400">Action</Label>
-                          <Select
-                            value={rule.action}
-                            onValueChange={(val) =>
-                              setNewPolicyRules((prev) =>
-                                prev.map((r, i) => (i === index ? { ...r, action: val } : r))
-                              )
-                            }
-                          >
-                            <SelectTrigger className="h-9 rounded-lg text-xs">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {ACTIONS.map((action) => (
-                                <SelectItem key={action} value={action} className="text-xs">
-                                  {ACTION_LABELS[action]}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-
-                        <div className="min-w-0 space-y-1">
-                          <Label className="text-[10px] font-bold uppercase text-gray-400">Module</Label>
-                          <Select
-                            value={rule.subject}
-                            onValueChange={(val) =>
-                              setNewPolicyRules((prev) =>
-                                prev.map((r, i) => (i === index ? { ...r, subject: val } : r))
-                              )
-                            }
-                          >
-                            <SelectTrigger className="h-9 rounded-lg text-xs">
-                              {/* only the name here; what it covers is shown in the list and under the boxes */}
-                              <SelectValue>{moduleName}</SelectValue>
-                            </SelectTrigger>
-                            <SelectContent className="max-h-72 w-[var(--radix-select-trigger-width)] min-w-[240px]">
-                              <SelectItem value="all" textValue="All modules" className="text-xs">
-                                <span className="block font-medium">All modules</span>
-                                <span className="block text-[11px] text-gray-500">Every part of the system</span>
-                              </SelectItem>
-                              {MODULES.map((module) => (
-                                <SelectItem key={module.id} value={module.id} textValue={module.label} className="text-xs">
-                                  <span className="block font-medium">{module.label}</span>
-                                  <span className="block text-[11px] text-gray-500">{module.covers}</span>
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </div>
-
-                      <div className="mt-2 flex items-center justify-between gap-3">
-                        <p className="min-w-0 text-[11px] text-gray-500">{covers}</p>
-                        <div className="flex shrink-0 items-center gap-3">
-                          <label
-                            className="flex cursor-pointer items-center gap-1.5 text-xs text-gray-600"
-                            title="A deny rule blocks the action even if another rule allows it"
-                          >
-                            <Checkbox
-                              checked={!!rule.inverted}
-                              onCheckedChange={(checked) =>
-                                setNewPolicyRules((prev) =>
-                                  prev.map((r, i) => (i === index ? { ...r, inverted: checked === true } : r))
-                                )
-                              }
-                            />
-                            Deny
-                          </label>
-                          {newPolicyRules.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => setNewPolicyRules((prev) => prev.filter((_, i) => i !== index))}
-                              className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-600"
-                              title="Remove rule"
-                              aria-label="Remove rule"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
+              <div className="space-y-2 max-h-[180px] overflow-y-auto p-2 bg-gray-50 rounded-xl border border-gray-200">
+                {newPolicyRules.map((rule, index) => (
+                  <div key={index} className="flex items-center gap-2 bg-white p-2 rounded-lg border border-gray-200 shadow-2xs">
+                    <div className="flex-1 space-y-1">
+                      <Label className="text-[10px] text-gray-400 font-bold uppercase">Action</Label>
+                      <Select
+                        value={rule.action}
+                        onValueChange={(val) =>
+                          setNewPolicyRules((prev) =>
+                            prev.map((r, i) => (i === index ? { ...r, action: val } : r))
+                          )
+                        }
+                      >
+                        <SelectTrigger className="h-8 text-xs rounded-lg">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {ACTIONS.map((action) => (
+                            <SelectItem key={action} value={action}>
+                              {ACTION_LABELS[action]}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
-                  )
-                })}
+
+                    <div className="flex-1 space-y-1">
+                      <Label className="text-[10px] text-gray-400 font-bold uppercase">Target Subject / Module</Label>
+                      <Select
+                        value={rule.subject}
+                        onValueChange={(val) =>
+                          setNewPolicyRules((prev) =>
+                            prev.map((r, i) => (i === index ? { ...r, subject: val } : r))
+                          )
+                        }
+                      >
+                        <SelectTrigger className="h-8 text-xs rounded-lg">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">all (All System Modules)</SelectItem>
+                          {MODULES.map((module) => (
+                            <SelectItem key={module.id} value={module.id}>
+                              {module.label}
+                              <span className="ml-2 text-[10px] text-gray-400">{module.covers}</span>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <label
+                      className="flex items-center gap-1 text-[10px] font-bold uppercase text-gray-400 mt-4 cursor-pointer"
+                      title="A deny rule blocks the action even if another rule allows it"
+                    >
+                      <Checkbox
+                        checked={!!rule.inverted}
+                        onCheckedChange={(checked) =>
+                          setNewPolicyRules((prev) =>
+                            prev.map((r, i) => (i === index ? { ...r, inverted: checked === true } : r))
+                          )
+                        }
+                      />
+                      Deny
+                    </label>
+
+                    {newPolicyRules.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setNewPolicyRules((prev) => prev.filter((_, i) => i !== index))}
+                        className="p-1 text-gray-400 hover:text-red-600 mt-4"
+                        title="Remove rule"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
             </div>
           </div>
 
-          <DialogFooter className="gap-2 border-t pt-3">
+          <DialogFooter className="pt-2 border-t">
             <Button
               variant="outline"
               onClick={() => {

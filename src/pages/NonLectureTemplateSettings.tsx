@@ -5,6 +5,7 @@ import {
   useCreateNonLectureTemplateMutation,
   useUpdateNonLectureTemplateMutation,
   useDeleteNonLectureTemplateMutation,
+  useDeleteNonLectureTopicMutation,
   useAssignTeachersMutation,
   useRemoveAssignmentMutation,
   useDeleteLogMutation,
@@ -22,7 +23,8 @@ import { useGetAcademicClassesQuery } from "@/services/AcademicService"
 import { useGetAllSubjectsQuery } from "@/services/subjects"
 import { useGetAllTeachingStaffQuery } from "@/services/StaffService"
 import { useAppSelector } from "@/redux/hooks/useAppSelector"
-import { selectActiveAccademicSessionsForSchool, selectCurrentUser } from "@/redux/slices/authSlice"
+import { selectCurrentUser } from "@/redux/slices/authSlice"
+import { PageAcademicSessionProvider, PageAcademicSessionSelect, useAcademicSession } from "@/contexts/PageAcademicSessionContext"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -106,6 +108,23 @@ const ACTIVITY_TYPES = [
   "OPD(Applied Physiology)",
 ]
 
+/** The years of the course, as the lecture lesson plans list them. */
+const YEARS = ["1st Year", "2nd Year", "3rd Year", "4th Year"]
+
+/** "1st Year" from a subject's year or a class name such as "1st BHMS", "Second Year" or "III BHMS"; "" when unclear. */
+const yearOf = (text?: string | null): string => {
+  const t = String(text ?? "").toLowerCase()
+  if (!t.trim()) return ""
+  const words: [RegExp, number][] = [
+    [/\b(1st|first|i)\b|^1\b/, 1],
+    [/\b(2nd|second|ii)\b|^2\b/, 2],
+    [/\b(3rd|third|iii)\b|^3\b/, 3],
+    [/\b(4th|fourth|final|iv)\b|^4\b/, 4],
+  ]
+  const found = words.find(([pattern]) => pattern.test(t))
+  return found ? YEARS[found[1] - 1] : ""
+}
+
 /** Type a new plan starts with, and the fallback for a record that has none. */
 const DEFAULT_ACTIVITY_TYPE = ACTIVITY_TYPES[0]
 
@@ -139,12 +158,21 @@ const planHours = (t: { teaching_hours?: number | null; total_hours?: number | n
   return (t.topics || []).reduce((sum, tp) => sum + Number(tp.hours || 0), 0)
 }
 
+/** The page has its own academic session choice, as the lecture lesson plans page does. */
 export default function NonLectureTemplateSettings() {
+  return (
+    <PageAcademicSessionProvider storageKey="non-lecture-templates">
+      <NonLectureTemplateSettingsContent />
+    </PageAcademicSessionProvider>
+  )
+}
+
+function NonLectureTemplateSettingsContent() {
   const { toast } = useToast()
-  const { canCreate, canUpdate, canDelete, viewOnly } = useNonLecturePermissions()
+  const { canCreate, canUpdate, canDelete, viewOnly, onlyAssigned } = useNonLecturePermissions()
   const user = useAppSelector(selectCurrentUser)
   const schoolId = user?.school_id || 1
-  const currentAcademicSession = useAppSelector(selectActiveAccademicSessionsForSchool)
+  const currentAcademicSession = useAcademicSession()
 
   // Navigation tab: 'configurator' (Master Grid) vs 'directory' (Cards)
   const [activeTab, setActiveTab] = useState<string>("configurator")
@@ -174,6 +202,8 @@ export default function NonLectureTemplateSettings() {
   const [createTemplate, { isLoading: isCreating }] = useCreateNonLectureTemplateMutation()
   const [updateTemplate, { isLoading: isUpdating }] = useUpdateNonLectureTemplateMutation()
   const [deleteTemplate, { isLoading: isDeleting }] = useDeleteNonLectureTemplateMutation()
+  const [deleteTopic] = useDeleteNonLectureTopicMutation()
+  const [removingTopicId, setRemovingTopicId] = useState<number | null>(null)
   const [assignTeachers, { isLoading: isAssigning }] = useAssignTeachersMutation()
   const [removeAssignment] = useRemoveAssignmentMutation()
   const [deleteLog] = useDeleteLogMutation()
@@ -183,6 +213,10 @@ export default function NonLectureTemplateSettings() {
   const [filterClass, setFilterClass] = useState<string>("all")
   const [filterDepartment, setFilterDepartment] = useState<string>("all")
   const [filterActivityType, setFilterActivityType] = useState<string>("all")
+  // year shown in the Master Grid and the directory, as on the lecture lesson plans page
+  const [filterYear, setFilterYear] = useState<string>("all")
+  // year chosen in the template form: narrows its class and subject lists
+  const [formYear, setFormYear] = useState<string>("")
 
   // Configurator state (Curriculum Master Grid)
   const [selectedConfigTemplateId, setSelectedConfigTemplateId] = useState<string>("")
@@ -253,12 +287,28 @@ export default function NonLectureTemplateSettings() {
 
   const templates = templatesRes?.data || []
 
+  const subjectYear = (subjectId?: number | string | null) =>
+    yearOf((subjects as any[]).find((sub) => String(sub.id) === String(subjectId))?.year)
+  const classYear = (classId?: number | string | null) =>
+    yearOf((classes as any[]).find((cls) => String(cls.id) === String(classId))?.class)
+  const templateYear = (tmpl: any) => subjectYear(tmpl.subject_id) || yearOf(tmpl.class?.class) || classYear(tmpl.class_id)
+  const yearTemplates = useMemo(
+    () => (filterYear === "all" ? templates : templates.filter((t: any) => templateYear(t) === filterYear)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [templates, filterYear, subjects, classes]
+  )
+
   // Auto-select first template in configurator if not selected
   useEffect(() => {
-    if (templates.length > 0 && !selectedConfigTemplateId) {
-      setSelectedConfigTemplateId(String(templates[0].id))
+    // keep a template of the chosen year selected
+    if (yearTemplates.length === 0) {
+      if (selectedConfigTemplateId && filterYear !== "all") setSelectedConfigTemplateId("")
+      return
     }
-  }, [templates, selectedConfigTemplateId])
+    if (!yearTemplates.some((t: any) => String(t.id) === selectedConfigTemplateId)) {
+      setSelectedConfigTemplateId(String(yearTemplates[0].id))
+    }
+  }, [yearTemplates, selectedConfigTemplateId, filterYear])
 
   // Filtered Templates
   const normalize = (v: unknown) => String(v ?? "").trim().toLowerCase()
@@ -277,17 +327,20 @@ export default function NonLectureTemplateSettings() {
         filterDepartment === "all" ||
         (filterDepartment === "none" ? !tmpl.department_id : String(tmpl.department_id) === filterDepartment)
       const matchActivity = filterActivityType === "all" || normalize(tmpl.activity_type) === normalize(filterActivityType)
-      return matchSearch && matchClass && matchDept && matchActivity
+      const matchYear = filterYear === "all" || templateYear(tmpl) === filterYear
+      return matchSearch && matchClass && matchDept && matchActivity && matchYear
     })
-  }, [templates, searchTerm, filterClass, filterDepartment, filterActivityType])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [templates, searchTerm, filterClass, filterDepartment, filterActivityType, filterYear, subjects, classes])
 
   const hasActiveFilters =
-    searchTerm.trim() !== "" || filterClass !== "all" || filterDepartment !== "all" || filterActivityType !== "all"
+    searchTerm.trim() !== "" || filterClass !== "all" || filterDepartment !== "all" || filterActivityType !== "all" || filterYear !== "all"
   const clearFilters = () => {
     setSearchTerm("")
     setFilterClass("all")
     setFilterDepartment("all")
     setFilterActivityType("all")
+    setFilterYear("all")
   }
 
   // Departments with the number of templates each has, so an empty department is easy to see
@@ -884,6 +937,7 @@ export default function NonLectureTemplateSettings() {
         ],
       })
     }
+    setFormYear(tmpl ? templateYear(tmpl) : filterYear === "all" ? "" : filterYear)
     setIsTemplateDialogOpen(true)
   }
 
@@ -1023,23 +1077,18 @@ export default function NonLectureTemplateSettings() {
 
   // Delete Single Topic in Configurator
   const handleDeleteTopicFromTemplate = async (topicId: number) => {
-    if (!activeConfigTemplate) return
+    if (!activeConfigTemplate || removingTopicId) return
+    const topic = (activeConfigTemplate.topics || []).find((t) => t.id === topicId)
+    if (!window.confirm(`Remove the topic "${topic?.title ?? ""}" and its lesson plan rows?`)) return
+    setRemovingTopicId(topicId)
     try {
-      const remainingTopics = (activeConfigTemplate.topics || []).filter((t) => t.id !== topicId)
-      const reordered = remainingTopics.map((t, idx) => ({ ...t, topic_order: idx + 1 }))
-      const newTotalHours = reordered.reduce((sum, t) => sum + Number(t.hours || 0), 0)
-
-      await updateTemplate({
-        id: activeConfigTemplate.id,
-        total_hours: newTotalHours,
-        topics: reordered,
-      }).unwrap()
-
+      // removes just this topic on the server, instead of saving every other topic again
+      await deleteTopic({ template_id: activeConfigTemplate.id, topic_id: topicId }).unwrap()
       toast({ title: "Topic Removed", description: "Topic removed from template." })
-      refetchDetailed()
-      refetch()
     } catch (err: any) {
-      toast({ variant: "destructive", title: "Failed", description: "Could not remove topic" })
+      toast({ variant: "destructive", title: "Failed", description: err?.data?.message || "Could not remove topic" })
+    } finally {
+      setRemovingTopicId(null)
     }
   }
 
@@ -1188,7 +1237,8 @@ export default function NonLectureTemplateSettings() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-start gap-2">
+          <PageAcademicSessionSelect className="items-end" />
           {viewOnly && (
             <Badge variant="outline" className="gap-1.5 border-amber-200 bg-amber-50 px-3 py-1.5 text-amber-700">
               <Eye className="h-3.5 w-3.5" /> View only
@@ -1296,6 +1346,24 @@ export default function NonLectureTemplateSettings() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4 pt-4">
+                  {/* Year, as on the lecture lesson plans page */}
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Academic Year</Label>
+                    <Select value={filterYear} onValueChange={setFilterYear}>
+                      <SelectTrigger className="h-10 text-xs border-gray-200">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all" className="text-xs">All Years</SelectItem>
+                        {YEARS.map((year) => (
+                          <SelectItem key={year} value={year} className="text-xs">
+                            {year}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
                   {/* Select Non-Lecture Template */}
                   <div className="space-y-1.5">
                     <Label className="text-xs font-bold text-gray-500 uppercase tracking-wider">
@@ -1306,7 +1374,12 @@ export default function NonLectureTemplateSettings() {
                         <SelectValue placeholder="Choose Template..." />
                       </SelectTrigger>
                       <SelectContent>
-                        {templates.map((t) => (
+                        {yearTemplates.length === 0 && (
+                          <div className="px-2 py-1.5 text-xs text-gray-500">
+                            No templates for {filterYear} in {currentAcademicSession?.session_name || "this session"}. Choose another academic session at the top if they were made there.
+                          </div>
+                        )}
+                        {yearTemplates.map((t) => (
                           <SelectItem key={t.id} value={String(t.id)} className="text-xs">
                             {t.title} ({t.activity_type})
                           </SelectItem>
@@ -1632,9 +1705,15 @@ export default function NonLectureTemplateSettings() {
                                         variant="ghost"
                                         size="sm"
                                         className="h-7 w-7 p-0 text-red-500 hover:bg-red-50"
+                                        disabled={removingTopicId !== null}
+                                        title="Remove topic"
                                         onClick={() => handleDeleteTopicFromTemplate(tp.id)}
                                       >
-                                        <Trash2 className="h-3.5 w-3.5" />
+                                        {removingTopicId === tp.id ? (
+                                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        ) : (
+                                          <Trash2 className="h-3.5 w-3.5" />
+                                        )}
                                       </Button>
                                     )}
                                   </TableCell>
@@ -1830,6 +1909,22 @@ export default function NonLectureTemplateSettings() {
                 />
               </div>
 
+              <div className="w-full md:w-40">
+                <Select value={filterYear} onValueChange={setFilterYear}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Filter Year" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Years</SelectItem>
+                    {YEARS.map((year) => (
+                      <SelectItem key={year} value={year}>
+                        {year}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
               <div className="w-full md:w-48">
                 <Select value={filterClass} onValueChange={setFilterClass}>
                   <SelectTrigger>
@@ -1917,8 +2012,9 @@ export default function NonLectureTemplateSettings() {
                 </div>
                 <h3 className="text-lg font-semibold text-gray-900">No Non-Lecture Templates Found</h3>
                 <p className="text-sm text-gray-500 max-w-md">
-                  Create non-lecture curriculum templates for bedside clinics, hospital postings, practicals, or
-                  tutorials.
+                  {onlyAssigned
+                    ? "No non-lecture templates are assigned to you yet. Ask your HOD or admin to assign you with Assign Faculty."
+                    : "Create non-lecture curriculum templates for bedside clinics, hospital postings, practicals, or tutorials."}
                 </p>
                 {canCreate && (
                   <Button onClick={() => handleOpenTemplateDialog()} className="mt-2 bg-indigo-600 hover:bg-indigo-700">
@@ -2290,17 +2386,49 @@ export default function NonLectureTemplateSettings() {
               </div>
 
               <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Year</Label>
+                <Select
+                  value={formYear || "none"}
+                  onValueChange={(val) => {
+                    const year = val === "none" ? "" : val
+                    setFormYear(year)
+                    // a class or subject of another year no longer fits
+                    setFormData((prev) => ({
+                      ...prev,
+                      classId: year && prev.classId && classYear(prev.classId) && classYear(prev.classId) !== year ? "" : prev.classId,
+                      subjectId: year && prev.subjectId && subjectYear(prev.subjectId) !== year ? "" : prev.subjectId,
+                    }))
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select Year" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">-- All years --</SelectItem>
+                    {YEARS.map((year) => (
+                      <SelectItem key={year} value={year}>
+                        {year}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Class</Label>
                 <Select
                   value={formData.classId || "none"}
-                  onValueChange={(val) => setFormData({ ...formData, classId: val === "none" ? "" : val })}
+                  onValueChange={(val) => {
+                    setFormData({ ...formData, classId: val === "none" ? "" : val })
+                    if (!formYear && val !== "none" && classYear(val)) setFormYear(classYear(val))
+                  }}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Select Class" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">-- All / Not specific --</SelectItem>
-                    {classes.map((cls) => (
+                    {classes.filter((cls) => !formYear || !classYear(cls.id) || classYear(cls.id) === formYear).map((cls) => (
                       <SelectItem key={cls.id} value={String(cls.id)}>
                         {cls.class}
                       </SelectItem>
@@ -2313,14 +2441,17 @@ export default function NonLectureTemplateSettings() {
                 <Label className="text-xs font-semibold">Subject</Label>
                 <Select
                   value={formData.subjectId || "none"}
-                  onValueChange={(val) => setFormData({ ...formData, subjectId: val === "none" ? "" : val })}
+                  onValueChange={(val) => {
+                    setFormData({ ...formData, subjectId: val === "none" ? "" : val })
+                    if (!formYear && val !== "none" && subjectYear(val)) setFormYear(subjectYear(val))
+                  }}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Select Subject" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">-- Not linked to a subject --</SelectItem>
-                    {subjects.map((sub: any) => (
+                    {subjects.filter((sub: any) => !formYear || yearOf(sub.year) === formYear).map((sub: any) => (
                       <SelectItem key={sub.id} value={String(sub.id)}>
                         {sub.name}
                       </SelectItem>
